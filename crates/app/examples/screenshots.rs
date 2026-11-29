@@ -332,4 +332,83 @@ fn fill_demo(ui: &AppWindow) {
         ),
     ]));
     debloat.set_can_undo(true);
+
+    let app = ui.global::<AppState>();
+    app.set_fresh_install("Snapshot 23 days ago".into());
+    app.set_health("6 new things".into());
+    app.set_health_warn(true);
+
+    let health = ui.global::<HealthState>();
+    let hr = |label: &str, detail: &str, action: &str| HealthRow {
+        label: label.into(),
+        detail: detail.into(),
+        action: action.into(),
+    };
+    let hg = |title: &str, rows: Vec<HealthRow>| HealthGroup {
+        title: title.into(),
+        count: rows.len().to_string().into(),
+        rows: m(rows),
+    };
+    health.set_has_baseline(true);
+    health.set_title("6 new things since your snapshot".into());
+    health.set_subtitle("Compared with the snapshot from 2026-11-06, 23 days ago".into());
+    health.set_groups(m(vec![
+        hg(
+            "New startup apps",
+            vec![
+                hr(
+                    "Example Game Launcher",
+                    "HKCU Run · starts with Windows",
+                    "Disable",
+                ),
+                hr("Example Chat", "HKCU Run · starts with Windows", "Disable"),
+            ],
+        ),
+        hg(
+            "New background services",
+            vec![hr(
+                "Example Updater Service",
+                "Automatic · running",
+                "Set to Manual",
+            )],
+        ),
+        hg(
+            "New scheduled tasks",
+            vec![hr(
+                "ExampleUpdateTaskMachineUA",
+                r"Scheduled task · \ExampleUpdateTaskMachineUA",
+                "Disable",
+            )],
+        ),
+        hg(
+            "New programs",
+            vec![hr(
+                "Example Game Launcher",
+                "Example Inc. · 18.2.0",
+                "Open uninstaller",
+            )],
+        ),
+    ]));
+    health.set_apps_back("Windows Update brought back 1 removed app".into());
+    health.set_apps_back_detail("Microsoft News was reinstalled".into());
+    health.set_disk_free("61 GB".into());
+    health.set_disk_total("free of 234 GB".into());
+    health.set_disk_used(0.74);
+    let cr = |label: &str, size: &str, checked: bool| CleanRow {
+        label: label.into(),
+        size: size.into(),
+        checked,
+        enabled: true,
+    };
+    health.set_cleanup(m(vec![
+        cr("Temp files", "3.1 GB", true),
+        cr("DirectX shader cache", "640 MB", true),
+        cr("NVIDIA shader cache", "520 MB", true),
+    ]));
+    health.set_clean_label("Free 4.3 GB".into());
+    health.set_clean_enabled(true);
+    health.set_history(m(vec![HistoryRow {
+        what: "Example Toolbar won't start with Windows".into(),
+        when: "5 days ago".into(),
+    }]));
 }

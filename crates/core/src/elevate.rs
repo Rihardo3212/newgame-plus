@@ -30,6 +30,14 @@ pub enum Action {
     RemoveProvisionedApp {
         id: String,
     },
+    /// A PC Health fix (see [`crate::health`]). The message is the undo
+    /// record, as JSON.
+    HealthFix {
+        fix: crate::health::Fix,
+    },
+    HealthUndo {
+        undo: crate::health::Undo,
+    },
 }
 
 impl Action {
@@ -39,6 +47,8 @@ impl Action {
             Action::UndoTweak { id } => format!("undo {id}"),
             Action::CreateRestorePoint { .. } => "create a restore point".into(),
             Action::RemoveProvisionedApp { id } => format!("remove {id} for new users"),
+            Action::HealthFix { fix } => fix.describe(),
+            Action::HealthUndo { .. } => "undo a PC Health change".into(),
         }
     }
 }
@@ -109,6 +119,11 @@ pub fn perform(host: &mut Host, job: &ElevatedJob) -> Result<ElevatedResult> {
                     })
                 }
             }
+            // `apply` checks the input again here, with admin rights.
+            Action::HealthFix { fix } => fix.apply(host.health.as_mut()).and_then(|undo| {
+                serde_json::to_string(&undo).map_err(|e| Error::msg(e.to_string()))
+            }),
+            Action::HealthUndo { undo } => undo.apply(host.health.as_mut()).map(|_| String::new()),
         };
         // Save after every action, so undo information is never lost.
         journal.save(&job.journal)?;
@@ -224,5 +239,59 @@ mod tests {
             None::<RegData>
         );
         assert!(Journal::load(&job.journal).unwrap().applied.is_empty());
+    }
+
+    #[test]
+    fn health_actions_check_input_and_return_undo() {
+        use crate::health::{FakeHealthSys, Fix, Undo};
+        use crate::host::StartMode;
+        let dir = tempfile::tempdir().unwrap();
+        let mut sys = FakeHealthSys::default();
+        sys.services
+            .insert("examplesvc".into(), StartMode::Automatic);
+        sys.services.insert("wuauserv".into(), StartMode::Manual);
+        let mut host = Host::fake();
+        host.health = Box::new(sys);
+        let job = ElevatedJob {
+            journal: dir.path().join("j.toml"),
+            result: dir.path().join("r.toml"),
+            actions: vec![
+                Action::HealthFix {
+                    fix: Fix::ServiceManual {
+                        name: "ExampleSvc".into(),
+                    },
+                },
+                Action::HealthFix {
+                    fix: Fix::ServiceManual {
+                        name: "wuauserv".into(),
+                    },
+                },
+                Action::HealthUndo {
+                    undo: Undo::RunValue {
+                        location: "HKLM Run".into(),
+                        name: "Example".into(),
+                        value: crate::health::RawValue {
+                            kind: 1,
+                            data: "41".into(),
+                        },
+                    },
+                },
+            ],
+        };
+        // The job file survives TOML.
+        let text = toml::to_string(&job).unwrap();
+        assert_eq!(toml::from_str::<ElevatedJob>(&text).unwrap(), job);
+
+        let result = perform(&mut host, &job).unwrap();
+        let ok: Vec<bool> = result.results.iter().map(|r| r.ok).collect();
+        assert_eq!(ok, [true, false, true], "{result:?}");
+        let undo: Undo = serde_json::from_str(&result.results[0].message).unwrap();
+        assert_eq!(
+            undo,
+            Undo::Service {
+                name: "ExampleSvc".into(),
+                start: StartMode::Automatic
+            }
+        );
     }
 }

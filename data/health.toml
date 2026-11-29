@@ -1,0 +1,68 @@
+# PC Health settings (PLAN.md 5.7).
+
+# Warn when the Windows drive has less free space than this (GB), or less
+# than this share of its size.
+low_disk_gb = 20
+low_disk_percent = 10
+
+# Services PC Health never offers to change, even when they are new. These
+# keep Windows updated and safe (PLAN.md 5.5 "Never do").
+protected_services = [
+  "wuauserv",              # Windows Update
+  "UsoSvc",                # Update Orchestrator
+  "WaaSMedicSvc",          # Windows Update Medic
+  "BITS",
+  "TrustedInstaller",      # Windows Modules Installer
+  "WinDefend",             # Microsoft Defender Antivirus
+  "WdNisSvc",
+  "Sense",                 # Defender for Endpoint
+  "SecurityHealthService",
+  "wscsvc",                # Security Center
+  "mpssvc",                # Windows Firewall
+  "EventLog",
+  "RpcSs",
+  "Winmgmt",
+  "CryptSvc",
+  "AppXSvc",
+  "ClipSVC",
+  "InstallService",        # Microsoft Store Install Service
+]
+
+# Folders whose files can be cleared. Only files are deleted, never the
+# folder itself, and files in use are skipped. Paths must be inside
+# %TEMP% or %LOCALAPPDATA%. `min_age_hours` leaves recent files alone (an
+# installer may still need them).
+[[cleanup]]
+id = "temp"
+name = "Temp files"
+paths = ['%TEMP%']
+min_age_hours = 24
+
+[[cleanup]]
+id = "shader_directx"
+name = "DirectX shader cache"
+paths = ['%LOCALAPPDATA%\D3DSCache']
+min_age_hours = 0
+
+[[cleanup]]
+id = "shader_nvidia"
+name = "NVIDIA shader cache"
+paths = ['%LOCALAPPDATA%\NVIDIA\DXCache', '%LOCALAPPDATA%\NVIDIA\GLCache']
+min_age_hours = 0
+
+[[cleanup]]
+id = "shader_amd"
+name = "AMD shader cache"
+paths = [
+  '%LOCALAPPDATA%\AMD\DxCache',
+  '%LOCALAPPDATA%\AMD\DxcCache',
+  '%LOCALAPPDATA%\AMD\GLCache',
+  '%LOCALAPPDATA%\AMD\VkCache',
+]
+min_age_hours = 0
+
+[[cleanup]]
+id = "shader_intel"
+name = "Intel shader cache"
+paths = ['%LOCALAPPDATA%\Intel\ShaderCache']
+min_age_hours = 0

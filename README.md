@@ -40,7 +40,7 @@ NewGame+ turns it into two steps:
 | ⚙️ | **Settings** | Dark mode, file extensions, taskbar alignment and more, re-applied after the reset |
 | ⚡ | **Debloat & Optimize** | Light / Recommended / Custom presets: remove preinstalled apps, turn off ads, tips, Bing search, Copilot and Recall |
 | 🔧 | **Drivers** | Finds your graphics card, processor and motherboard and opens the right driver pages (after Windows Update) |
-| 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks) and cleans it up |
+| 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks, programs), turns it off with one click (always undoable) and clears temp files and shader caches |
 | 🧭 | **Reset guide** | Walks you through reinstalling from an ISO, *Reset this PC* or a USB stick, with the right warnings |
 
 ## Principles
@@ -74,8 +74,8 @@ It is a single portable `ngplus.exe`: put it on your backup drive and run it fro
 | 3 | Folders, settings tweaks with undo, reset guide | ✅ Done (v0.4.0) |
 | 4 | Debloat & Optimize presets, restore point, Undo all | ✅ Done (v0.5.0) |
 | 5 | Hardware detection and driver suggestions | ✅ Done (v0.6.0) |
-| 6 | PC Health snapshots and cleanup | ⏳ Next |
-| 7 | Polish, in-app updater | |
+| 6 | PC Health snapshots and cleanup | ✅ Done (v0.7.0) |
+| 7 | Polish, in-app updater | ⏳ Next |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
 
@@ -90,6 +90,9 @@ The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design
 <p align="center">
   <img src="docs/screenshots/debloat-optimize.png" width="410" alt="Debloat & Optimize: Light, Recommended or Custom, with every change shown as current → new">
   <img src="docs/screenshots/drivers.png" width="410" alt="Drivers: the detected hardware and the right download pages">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pc-health.png" width="820" alt="PC Health: new startup apps, services, tasks and programs since the snapshot, disk space and cleanup">
 </p>
 
 ## Command line
@@ -106,6 +109,10 @@ ngplus undo --all --preview            # settings NewGame+ changed, back to befo
 ngplus optimize --preset recommended --preview   # Debloat & Optimize on its own
 ngplus optimize --undo-all             # optimizations back, removed apps reinstalled
 ngplus drivers                         # your hardware and the driver pages to open
+ngplus health                          # what's new since the last snapshot (read-only)
+ngplus health --snapshot               # remember how the PC is now
+ngplus health --clean all --preview    # temp files and shader caches
+ngplus health --undo-all               # put back what PC Health turned off
 ```
 
 The backup can't go on the Windows drive, because a reset wipes it.

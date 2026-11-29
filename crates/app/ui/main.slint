@@ -4,15 +4,15 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Screen, Sidebar } from "sidebar.slint";
 import { HomeScreen } from "home.slint";
-import { PlaceholderScreen } from "placeholder.slint";
 import { AppState, JobState } from "state.slint";
 import { BeforeScreen, BeforeState } from "before.slint";
 import { AfterScreen, AfterState } from "after.slint";
 import { ReadyState } from "ready.slint";
 import { DebloatScreen, DebloatState, OptGroup, OptRow } from "debloat.slint";
 import { DriversScreen, DriversState, DriverRow, HwRow } from "drivers.slint";
+import { HealthScreen, HealthState, HealthGroup, HealthRow, CleanRow, HistoryRow } from "health.slint";
 
-export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow, DriversState, DriverRow, HwRow }
+export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow, DriversState, DriverRow, HwRow, HealthState, HealthGroup, HealthRow, CleanRow, HistoryRow }
 
 export component AppWindow inherits Window {
     in-out property <Screen> current-screen: Screen.home;
@@ -74,21 +74,7 @@ export component AppWindow inherits Window {
 
                 if root.current-screen == Screen.drivers: DriversScreen { }
 
-                if root.current-screen == Screen.health: PlaceholderScreen {
-                    eyebrow: @tr("PC HEALTH");
-                    title: @tr("What crept in since your fresh start");
-                    subtitle: @tr("Compare your PC today with the snapshot from your fresh install.");
-                    phase: @tr("Coming in phase 6");
-                    planned: [
-                        @tr("New startup apps, services, scheduled tasks and programs"),
-                        @tr("Disable or set to Manual with one click, always reversible"),
-                        @tr("Free space on C: and cleanup of temp files and shader caches"),
-                        @tr("A warning when Windows Update brings removed apps back"),
-                    ];
-                    back => {
-                        root.current-screen = Screen.home;
-                    }
-                }
+                if root.current-screen == Screen.health: HealthScreen { }
             }
         }
     }

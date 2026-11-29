@@ -223,6 +223,27 @@ pub fn powershell_json<T: DeserializeOwned>(expression: &str) -> Result<T> {
     serde_json::from_str(text).map_err(|e| Error::parse("PowerShell output", e))
 }
 
+/// For `#[serde(deserialize_with = ...)]`: PowerShell 5.1 prints a list with
+/// one item as that item, and an empty one as `null`.
+pub fn one_or_many<'de, D, T>(d: D) -> std::result::Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    use serde::Deserialize;
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany<T> {
+        Many(Vec<T>),
+        One(T),
+    }
+    Ok(match Option::<OneOrMany<T>>::deserialize(d)? {
+        Some(OneOrMany::Many(v)) => v,
+        Some(OneOrMany::One(x)) => vec![x],
+        None => Vec::new(),
+    })
+}
+
 /// Quotes a string for use inside a PowerShell single-quoted literal.
 pub fn ps_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))

@@ -235,7 +235,7 @@ fn service_key(name: &str) -> String {
     format!(r"SYSTEM\CurrentControlSet\Services\{name}")
 }
 
-fn valid_service_name(name: &str) -> bool {
+pub(crate) fn valid_service_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
@@ -329,6 +329,8 @@ pub struct Host {
     pub power: Box<dyn PowerPlans>,
     pub services: Box<dyn Services>,
     pub appx: Box<dyn crate::debloat::Appx>,
+    /// Startup entries, services and tasks PC Health turns off.
+    pub health: Box<dyn crate::health::HealthSys>,
     /// Laptops keep their power plan (PLAN.md 5.5).
     pub is_laptop: bool,
 }
@@ -341,6 +343,7 @@ impl Host {
             power: Box::new(WinPower),
             services: Box::new(WinServices),
             appx: Box::new(crate::debloat::WinAppx),
+            health: Box::new(crate::health::WinHealthSys),
             is_laptop: is_laptop(),
         }
     }
@@ -378,6 +381,7 @@ impl Host {
             power: Box::new(FakePower::default()),
             services: Box::new(FakeServices::default()),
             appx: Box::new(crate::debloat::FakeAppx::default()),
+            health: Box::new(crate::health::FakeHealthSys::default()),
             is_laptop: false,
         }
     }

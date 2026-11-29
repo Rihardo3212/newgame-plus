@@ -7,6 +7,33 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+### Added
+- **PC Health** screen. It compares the PC with a snapshot and lists the
+  startup apps, automatic services, scheduled tasks and programs that were
+  added since, plus removed apps that Windows Update brought back and
+  optimizations that were turned off again.
+- One-click fixes, each with a preview first and an exact undo from the
+  **History** card: **Disable** a startup entry (the registry value is kept
+  in `%LOCALAPPDATA%\NewGamePlus\health-changes.toml` and put back exactly),
+  **Set to Manual** for a service, **Disable** for a scheduled task,
+  **Remove again** for apps that came back and **Re-apply** for
+  optimizations. Startup folder shortcuts and programs are only opened,
+  never touched. Services that keep Windows updated and safe (Windows
+  Update, Defender, Firewall ...) are never offered (`data/health.toml`).
+- **Cleanup** of temp files (older than a day) and the DirectX, NVIDIA, AMD
+  and Intel shader caches, with sizes shown first. Only files are deleted,
+  never the folders, and files in use are skipped.
+- The Windows drive's free space, with a warning when it's low.
+- After reset ends with **Take a health snapshot**, so PC Health measures
+  from the fresh install. Snapshots are kept in
+  `%LOCALAPPDATA%\NewGamePlus\snapshots`.
+- The Home cards show when the first snapshot was taken and what PC Health
+  found.
+- `ngplus health` (read-only report), `--snapshot`, `--clean` and
+  `--undo-all`.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added
@@ -151,7 +178,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.3.0...v0.4.0

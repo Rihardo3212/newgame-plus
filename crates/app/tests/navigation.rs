@@ -32,11 +32,44 @@ fn sidebar_and_home_cards_navigate() {
         press(&ui, label);
         assert_eq!(ui.get_current_screen(), screen, "sidebar item {label:?}");
     }
+}
 
-    // "Back to Home" on a placeholder screen returns home.
+#[test]
+fn health_buttons_call_back() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = AppWindow::new().unwrap();
+    let state = ui.global::<HealthState>();
+    state.set_has_baseline(true);
+    state.set_groups(slint::ModelRc::new(slint::VecModel::from(vec![
+        HealthGroup {
+            title: "New startup apps".into(),
+            count: "1".into(),
+            rows: slint::ModelRc::new(slint::VecModel::from(vec![HealthRow {
+                label: "Example Launcher".into(),
+                detail: "HKCU Run".into(),
+                action: "Disable".into(),
+            }])),
+        },
+    ])));
+    state.set_cleanup(slint::ModelRc::new(slint::VecModel::from(vec![CleanRow {
+        label: "Temp files".into(),
+        size: "1 GB".into(),
+        checked: true,
+        enabled: true,
+    }])));
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let sink = calls.clone();
+    state.on_act(move |g, r| sink.borrow_mut().push(format!("act {g} {r}")));
+    let sink = calls.clone();
+    state.on_snapshot(move || sink.borrow_mut().push("snapshot".into()));
+    let sink = calls.clone();
+    state.on_toggle_clean(move |i| sink.borrow_mut().push(format!("clean {i}")));
+
     press(&ui, "PC Health");
-    press(&ui, "Back to Home");
-    assert_eq!(ui.get_current_screen(), Screen::Home);
+    press(&ui, "Disable Example Launcher");
+    press(&ui, "Take new snapshot");
+    press(&ui, "Temp files");
+    assert_eq!(*calls.borrow(), ["act 0 0", "snapshot", "clean 0"]);
 }
 
 #[test]

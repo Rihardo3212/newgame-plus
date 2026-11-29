@@ -11,6 +11,7 @@ use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use ngplus_core::backup_dir::BackupDir;
 use ngplus_core::folders::Conflict;
+use ngplus_core::health;
 use ngplus_core::job::{self, Event, JobLog, Step, StepResult};
 use ngplus_core::optimize::OptimizeChoice;
 use ngplus_core::plan::{self, Part};
@@ -100,6 +101,24 @@ pub enum Command {
     },
     /// Show this PC's hardware and the driver pages to open.
     Drivers,
+    /// PC Health: what's new since the last snapshot. Read-only unless an
+    /// option below is given.
+    Health {
+        /// Save a new snapshot (what "new" is measured against).
+        #[arg(long)]
+        snapshot: bool,
+        /// Clear these, comma separated: temp, shader_directx, shader_nvidia,
+        /// shader_amd, shader_intel. Or "all".
+        #[arg(long, value_delimiter = ',')]
+        clean: Vec<String>,
+        /// Put back every change PC Health made.
+        #[arg(long)]
+        undo_all: bool,
+        #[arg(long)]
+        preview: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Internal: runs an admin job file written by the non-admin app.
     #[command(hide = true)]
     RunElevated { job: PathBuf },
@@ -259,10 +278,98 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Command::Health {
+            snapshot,
+            clean,
+            undo_all,
+            preview,
+            yes,
+        } => {
+            let mut steps: Vec<Box<dyn Step>> = Vec::new();
+            if undo_all {
+                steps.push(Box::new(health::HealthUndoStep::new(None)?));
+            }
+            if !clean.is_empty() {
+                let ids: Vec<String> = if clean.iter().any(|c| c.eq_ignore_ascii_case("all")) {
+                    health::data()
+                        .cleanup
+                        .iter()
+                        .map(|t| t.id.clone())
+                        .collect()
+                } else {
+                    for id in &clean {
+                        if !health::data()
+                            .cleanup
+                            .iter()
+                            .any(|t| t.id.eq_ignore_ascii_case(id))
+                        {
+                            bail!("unknown cleanup \"{id}\"");
+                        }
+                    }
+                    clean
+                };
+                steps.push(Box::new(health::CleanupStep::new(&ids)));
+            }
+            if snapshot {
+                steps.push(Box::new(health::SnapshotStep));
+            }
+            if !steps.is_empty() {
+                return run_steps(steps, preview, yes, None, "health");
+            }
+            print_health(&health::report()?);
+            Ok(ExitCode::SUCCESS)
+        }
         Command::RunElevated { job } => {
             ngplus_core::elevate::execute_job_file(&job)?;
             Ok(ExitCode::SUCCESS)
         }
+    }
+}
+
+fn print_health(r: &health::HealthReport) {
+    let gb = |b: u64| b as f64 / 1e9;
+    println!(
+        "Windows drive: {:.0} GB free of {:.0} GB{}",
+        gb(r.now.disk_free),
+        gb(r.now.disk_total),
+        if r.now.low_disk() { "  [low]" } else { "" }
+    );
+    let Some(taken) = &r.baseline_taken else {
+        println!("No snapshot yet. Take one with: ngplus health --snapshot");
+        return;
+    };
+    println!(
+        "Compared with the snapshot from {taken}
+"
+    );
+    let d = &r.drift;
+    for s in &d.startup {
+        println!("New startup app: {} ({})", s.name, s.location);
+    }
+    for s in &d.services {
+        println!("New automatic service: {} ({})", s.display, s.name);
+    }
+    for t in &d.tasks {
+        println!("New scheduled task: {}", t.path);
+    }
+    for p in &d.programs {
+        println!("New program: {} {}", p.name, p.version);
+    }
+    for a in &r.apps_back {
+        println!("Removed app is back: {}", a.name);
+    }
+    for (_, name) in &r.tweaks_reset {
+        println!("Optimization turned off again: {name}");
+    }
+    if r.issue_count() == 0 {
+        println!("Nothing new since the snapshot.");
+    }
+    if !r.changes.is_empty() {
+        println!(
+            "
+{} change(s) by PC Health can be undone (--undo-all).",
+            r.changes.len()
+        );
     }
 }
 

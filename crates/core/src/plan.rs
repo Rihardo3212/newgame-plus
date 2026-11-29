@@ -60,6 +60,7 @@ impl Part {
                 | Part::Settings
                 | Part::Drivers
                 | Part::Debloat
+                | Part::Snapshot
         )
     }
 }
@@ -263,6 +264,10 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
             None => crate::optimize::OptimizeChoice::from_profile(&opts.profile.optimize),
         };
         steps.extend(choice.steps()?);
+    }
+    // Last: what the PC looks like freshly set up, for PC Health.
+    if opts.parts.contains(&Part::Snapshot) {
+        steps.push(Box::new(crate::health::SnapshotStep));
     }
     Ok(steps)
 }

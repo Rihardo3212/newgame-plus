@@ -7,6 +7,7 @@ mod after;
 mod before;
 mod debloat;
 mod drivers;
+mod health;
 mod jobrun;
 mod ready;
 mod util;
@@ -32,6 +33,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
     ready::init(&ui);
     debloat::init(&ui);
     drivers::init(&ui);
+    health::init(&ui);
     refresh_home(&ui);
 
     let weak = ui.as_weak();
@@ -44,7 +46,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
             Screen::AfterReset => after::on_enter(&ui),
             Screen::Debloat => debloat::on_enter(&ui),
             Screen::Drivers => drivers::on_enter(&ui),
-            _ => {}
+            Screen::Health => health::on_enter(&ui),
         }
     });
 
@@ -71,6 +73,7 @@ pub fn refresh_home(ui: &AppWindow) {
         None => "No backup yet".to_string(),
     };
     app.set_last_backup(text.into());
+    health::fill_home(ui);
 }
 
 /// Opens a web link or a folder with the default program.

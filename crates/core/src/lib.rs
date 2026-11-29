@@ -12,6 +12,7 @@ pub mod elevate;
 pub mod error;
 pub mod folders;
 pub mod hardware;
+pub mod health;
 pub mod host;
 pub mod job;
 pub mod optimize;

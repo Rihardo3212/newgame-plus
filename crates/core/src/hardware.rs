@@ -1,7 +1,7 @@
 //! What's inside this PC (graphics, processor, motherboard, PC maker), read
 //! from WMI. Read-only; used for driver suggestions (PLAN.md 5.6).
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::process;
@@ -67,34 +67,14 @@ struct RawMaker {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Raw {
-    #[serde(deserialize_with = "one_or_many")]
+    #[serde(deserialize_with = "process::one_or_many")]
     gpus: Vec<RawGpu>,
-    #[serde(deserialize_with = "one_or_many")]
+    #[serde(deserialize_with = "process::one_or_many")]
     cpu: Vec<RawMaker>,
-    #[serde(deserialize_with = "one_or_many")]
+    #[serde(deserialize_with = "process::one_or_many")]
     board: Vec<RawMaker>,
-    #[serde(deserialize_with = "one_or_many")]
+    #[serde(deserialize_with = "process::one_or_many")]
     system: Vec<RawMaker>,
-}
-
-/// PowerShell 5.1 prints a single item as an object, not a list.
-fn one_or_many<'de, D, T>(d: D) -> std::result::Result<Vec<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum OneOrMany<T> {
-        Many(Vec<T>),
-        One(T),
-        None,
-    }
-    Ok(match Option::<OneOrMany<T>>::deserialize(d)? {
-        Some(OneOrMany::Many(v)) => v,
-        Some(OneOrMany::One(x)) => vec![x],
-        Some(OneOrMany::None) | None => Vec::new(),
-    })
 }
 
 /// `PCI\VEN_1002&DEV_747E&...` → `Some("1002")`. Anything not on PCI

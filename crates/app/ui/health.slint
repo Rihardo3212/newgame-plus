@@ -1,0 +1,497 @@
+import { Theme } from "theme.slint";
+import { BusyLine, Card, CardTitle, Check, Footer, JobView, MutedText, Notice, PageHeader, PreviewList, PrimaryButton, ProgressBar, SecondaryButton } from "components.slint";
+import { PreviewSection } from "state.slint";
+
+export struct HealthRow {
+    label: string,
+    detail: string,
+    // Button text; empty for no button.
+    action: string,
+}
+
+export struct HealthGroup {
+    title: string,
+    count: string,
+    rows: [HealthRow],
+}
+
+export struct CleanRow {
+    label: string,
+    size: string,
+    checked: bool,
+    enabled: bool,
+}
+
+export struct HistoryRow {
+    what: string,
+    when: string,
+}
+
+export global HealthState {
+    // 0 overview, 1 preview, 2 running
+    in-out property <int> stage;
+    in-out property <bool> loading;
+    in-out property <string> error;
+    in-out property <bool> has-baseline;
+    in-out property <string> title: @tr("PC Health");
+    in-out property <string> subtitle;
+    in-out property <[HealthGroup]> groups;
+    in-out property <bool> nothing-new;
+    // "Windows Update brought back 1 app" style banners; empty when none.
+    in-out property <string> apps-back;
+    in-out property <string> apps-back-detail;
+    in-out property <string> tweaks-reset;
+    in-out property <string> tweaks-reset-detail;
+    in-out property <string> disk-free;
+    in-out property <string> disk-total;
+    in-out property <float> disk-used;
+    in-out property <bool> low-disk;
+    in-out property <[CleanRow]> cleanup;
+    in-out property <string> clean-label;
+    in-out property <bool> clean-enabled;
+    in-out property <[HistoryRow]> history;
+    // Stage 1 and 2
+    in-out property <string> action-title;
+    in-out property <string> action-subtitle;
+    in-out property <string> done-title;
+    in-out property <bool> preparing;
+    in-out property <[PreviewSection]> preview;
+    callback refresh();
+    callback snapshot();
+    callback act(int, int);
+    callback remove-again();
+    callback reapply();
+    callback toggle-clean(int);
+    callback clean();
+    callback undo(int);
+    callback undo-all();
+    callback run();
+    callback finished();
+}
+
+component Banner inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> action;
+    callback clicked;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.warning-border;
+    background: Theme.warning-tint;
+    HorizontalLayout {
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            Text {
+                text: root.title;
+                color: Theme.warning;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: root.text;
+                color: #C9BFA8;
+                font-size: Theme.font-size-small;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                min-height: 40px;
+                min-width: label.preferred-width + 28px;
+                border-radius: Theme.radius-control;
+                background: touch.has-hover ? #F8C96E : Theme.warning;
+                accessible-role: button;
+                accessible-label: root.action;
+                accessible-action-default => {
+                    root.clicked();
+                }
+                label := Text {
+                    text: root.action;
+                    color: #231A05;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.clicked();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component GroupCard inherits Card {
+    in property <HealthGroup> group;
+    in property <int> index;
+    VerticalLayout {
+        HorizontalLayout {
+            padding-top: 16px;
+            padding-bottom: 16px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 12px;
+            CardTitle {
+                horizontal-stretch: 1;
+                text: root.group.title;
+            }
+
+            Text {
+                text: root.group.count;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+
+        for row[r] in root.group.rows: VerticalLayout {
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            HorizontalLayout {
+                padding-top: 12px;
+                padding-bottom: 12px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: center;
+                    Text {
+                        text: row.label;
+                        color: Theme.text;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: row.detail;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-size-small;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if row.action != "": VerticalLayout {
+                    alignment: center;
+                    SecondaryButton {
+                        text: row.action;
+                        filled: true;
+                        accessible-label: @tr("{} {}", row.action, row.label);
+                        enabled: !HealthState.loading;
+                        clicked => {
+                            HealthState.act(root.index, r);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component HealthScreen inherits VerticalLayout {
+    padding-top: 40px;
+    padding-bottom: 32px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: 24px;
+
+    if HealthState.stage == 0: VerticalLayout {
+        spacing: 24px;
+        HorizontalLayout {
+            spacing: 16px;
+            PageHeader {
+                horizontal-stretch: 1;
+                eyebrow: @tr("PC HEALTH");
+                title: HealthState.title;
+                subtitle: HealthState.subtitle;
+                stages: [];
+                stage: 0;
+            }
+
+            VerticalLayout {
+                alignment: end;
+                SecondaryButton {
+                    text: HealthState.has-baseline ? @tr("Take new snapshot") : @tr("Take a snapshot");
+                    enabled: !HealthState.loading;
+                    clicked => {
+                        HealthState.snapshot();
+                    }
+                }
+            }
+        }
+
+        if HealthState.loading: BusyLine {
+            text: @tr("Looking at what runs on this PC…");
+        }
+
+        if HealthState.error != "": Notice {
+            kind: "error";
+            title: HealthState.error;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.card-gap;
+            alignment: stretch;
+
+            VerticalLayout {
+                horizontal-stretch: 3;
+                preferred-width: 300px;
+                spacing: 16px;
+                alignment: start;
+
+                if !HealthState.loading && !HealthState.has-baseline: Notice {
+                    kind: "info";
+                    title: @tr("No snapshot yet");
+                    text: @tr("Take a snapshot while the PC is the way you like it. Later, PC Health shows the startup apps, services, tasks and programs that were added since.");
+                }
+
+                if !HealthState.loading && HealthState.nothing-new: Notice {
+                    kind: "success";
+                    title: @tr("Nothing new since the snapshot");
+                    text: @tr("No new startup apps, services, scheduled tasks or programs.");
+                }
+
+                for group[g] in HealthState.groups: GroupCard {
+                    group: group;
+                    index: g;
+                }
+
+                if HealthState.apps-back != "": Banner {
+                    title: HealthState.apps-back;
+                    text: HealthState.apps-back-detail;
+                    action: @tr("Remove again");
+                    clicked => {
+                        HealthState.remove-again();
+                    }
+                }
+
+                if HealthState.tweaks-reset != "": Banner {
+                    title: HealthState.tweaks-reset;
+                    text: HealthState.tweaks-reset-detail;
+                    action: @tr("Re-apply");
+                    clicked => {
+                        HealthState.reapply();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 2;
+                preferred-width: 200px;
+                min-width: 260px;
+                spacing: 16px;
+                alignment: start;
+
+                Card {
+                    outline: HealthState.low-disk ? Theme.warning-border : Theme.border;
+                    VerticalLayout {
+                        padding: Theme.card-padding;
+                        spacing: 12px;
+                        CardTitle {
+                            text: @tr("Windows drive");
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            Text {
+                                text: HealthState.disk-free;
+                                color: HealthState.low-disk ? Theme.warning : Theme.text;
+                                font-family: Theme.font-heading;
+                                font-size: 28px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: HealthState.disk-total;
+                                color: Theme.text-muted;
+                                vertical-alignment: bottom;
+                            }
+                        }
+
+                        ProgressBar {
+                            value: HealthState.disk-used;
+                            thickness: 8px;
+                            accessible-role: progress-indicator;
+                            accessible-label: @tr("Windows drive used");
+                        }
+
+                        if HealthState.low-disk: Text {
+                            text: @tr("Space is low. Windows updates and games need room to work.");
+                            color: Theme.warning;
+                            font-size: Theme.font-size-small;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                Card {
+                    VerticalLayout {
+                        padding: Theme.card-padding;
+                        spacing: 12px;
+                        CardTitle {
+                            text: @tr("Cleanup");
+                        }
+
+                        for row[i] in HealthState.cleanup: HorizontalLayout {
+                            spacing: 10px;
+                            Check {
+                                horizontal-stretch: 1;
+                                text: row.label;
+                                checked: row.checked;
+                                enabled: row.enabled;
+                                box-size: 18px;
+                                toggled => {
+                                    HealthState.toggle-clean(i);
+                                }
+                            }
+
+                            Text {
+                                text: row.size;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        MutedText {
+                            text: @tr("Only files are deleted, never the folders. Files in use are skipped.");
+                            font-size: Theme.font-size-small;
+                        }
+
+                        PrimaryButton {
+                            text: HealthState.clean-label;
+                            enabled: HealthState.clean-enabled && !HealthState.loading;
+                            clicked => {
+                                HealthState.clean();
+                            }
+                        }
+                    }
+                }
+
+                if HealthState.history.length > 0: Card {
+                    VerticalLayout {
+                        padding: Theme.card-padding;
+                        spacing: 12px;
+                        CardTitle {
+                            text: @tr("History");
+                        }
+
+                        for row[i] in HealthState.history: HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: row.what;
+                                    color: Theme.text;
+                                    wrap: word-wrap;
+                                }
+
+                                Text {
+                                    text: row.when;
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-size-small;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                SecondaryButton {
+                                    text: @tr("Undo");
+                                    accessible-label: @tr("Undo {}", row.what);
+                                    clicked => {
+                                        HealthState.undo(i);
+                                    }
+                                }
+                            }
+                        }
+
+                        if HealthState.history.length > 1: SecondaryButton {
+                            text: @tr("Undo all");
+                            clicked => {
+                                HealthState.undo-all();
+                            }
+                        }
+                    }
+                }
+
+                MutedText {
+                    text: @tr("Every action here is shown first, logged, and can be undone from the history.");
+                    font-size: Theme.font-size-small;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+
+    if HealthState.stage == 1: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("PC HEALTH");
+            title: HealthState.action-title;
+            subtitle: HealthState.action-subtitle;
+            stages: [@tr("Preview"), @tr("Apply")];
+            stage: 0;
+        }
+
+        if HealthState.preparing: BusyLine {
+            text: @tr("Working out what will change…");
+        }
+
+        PreviewList {
+            sections: HealthState.preview;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: @tr("Steps with a shield ask Windows for admin permission.");
+            SecondaryButton {
+                text: @tr("Back");
+                clicked => {
+                    HealthState.stage = 0;
+                }
+            }
+
+            PrimaryButton {
+                text: @tr("Go ahead");
+                enabled: !HealthState.preparing;
+                clicked => {
+                    HealthState.run();
+                }
+            }
+        }
+    }
+
+    if HealthState.stage == 2: JobView {
+        eyebrow: @tr("PC HEALTH");
+        running-title: HealthState.action-title;
+        done-title: HealthState.done-title;
+        finished-text: @tr("Back to PC Health");
+        finished-clicked => {
+            HealthState.finished();
+        }
+    }
+}

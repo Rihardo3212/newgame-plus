@@ -103,3 +103,28 @@ B:\NewGamePlus\ngplus.exe optimize --preset recommended --preview
 B:\NewGamePlus\ngplus.exe optimize --preset recommended
 B:\NewGamePlus\ngplus.exe optimize --undo-all
 ```
+
+### PC Health
+
+Fixes change startup entries, services and scheduled tasks, so test them
+here.
+
+1. Open **PC Health** and click **Take a snapshot**.
+2. Add things that start with Windows, in an admin PowerShell:
+
+   ```powershell
+   New-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ExampleRun -Value 'notepad.exe'
+   sc.exe create ExampleSvc binPath= 'C:\Windows\System32\svchost.exe -k Example' start= auto
+   schtasks /Create /TN ExampleTask /TR notepad.exe /SC DAILY /ST 12:00
+   ```
+
+3. Open PC Health again (it rescans each time). The three show up as new.
+   Click **Disable**, **Set to Manual** and **Disable**; each shows a preview
+   first, and the service asks for admin permission. Check:
+   - `Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'` has no ExampleRun,
+   - `sc.exe qc ExampleSvc` shows `DEMAND_START`,
+   - `schtasks /Query /TN ExampleTask` shows `Disabled`.
+4. **Undo all** in the History card puts all three back exactly
+   (`AUTO_START`, `Ready`, and the Run value with its original text).
+5. **Cleanup**: the sizes match what's in `%TEMP%` (files older than a day)
+   and the shader cache folders. After cleaning, the folders still exist.
