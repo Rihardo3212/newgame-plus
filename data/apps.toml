@@ -23,6 +23,18 @@ manual_ignore = [
   "Microsoft Visual Studio Installer",
 ]
 
+# winget package IDs that are never saved for reinstalling: Windows parts
+# and the frameworks Store apps bring with them. A fresh Windows already has
+# them, and winget installs them again as dependencies when needed.
+id_ignore = [
+  "Microsoft.AppInstaller",
+  "Microsoft.VCLibs.*",
+  "Microsoft.UI.Xaml.*",
+  "Microsoft.WindowsAppRuntime.*",
+  "Microsoft.NET.Native.*",
+  "Microsoft.DesktopAppInstaller",
+]
+
 # Drivers come back through Windows Update or the Drivers step, so they
 # don't belong on the manual list either.
 driver_ignore = [

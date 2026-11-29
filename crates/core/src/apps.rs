@@ -19,6 +19,8 @@ struct AppsData {
     #[serde(default)]
     driver_ignore: Vec<String>,
     #[serde(default)]
+    id_ignore: Vec<String>,
+    #[serde(default)]
     known: Vec<KnownApp>,
 }
 
@@ -31,6 +33,7 @@ struct KnownApp {
 /// Name patterns from `data/apps.toml`, built once.
 struct Rules {
     ignore: globset::GlobSet,
+    id_ignore: globset::GlobSet,
     known: Vec<(globset::GlobMatcher, String)>,
 }
 
@@ -52,8 +55,15 @@ fn rules() -> &'static Rules {
                 builder.add(g);
             }
         }
+        let mut ids = globset::GlobSetBuilder::new();
+        for pattern in &data.id_ignore {
+            if let Some(g) = glob(pattern) {
+                ids.add(g);
+            }
+        }
         Rules {
             ignore: builder.build().expect("ignore patterns build"),
+            id_ignore: ids.build().expect("id_ignore patterns build"),
             known: data
                 .known
                 .iter()
@@ -61,6 +71,12 @@ fn rules() -> &'static Rules {
                 .collect(),
         }
     })
+}
+
+/// Windows parts and frameworks (`id_ignore` in `data/apps.toml`) that are
+/// never saved for reinstalling.
+pub fn is_system_package(id: &str) -> bool {
+    rules().id_ignore.is_match(id)
 }
 
 /// The winget ID for a program winget didn't match, if it is a known app.
@@ -386,7 +402,11 @@ impl AppsBackup {
         self.listed
             .iter()
             .flatten()
-            .filter(|a| !a.source.is_empty() && !skip.contains(&a.id.to_lowercase()))
+            .filter(|a| {
+                !a.source.is_empty()
+                    && !skip.contains(&a.id.to_lowercase())
+                    && !is_system_package(&a.id)
+            })
             .collect()
     }
 
@@ -463,7 +483,7 @@ impl Step for AppsBackup {
         let skip: BTreeSet<String> = self.skip.iter().map(|s| s.to_lowercase()).collect();
         let mut apps: Vec<SavedApp> = exported
             .into_iter()
-            .filter(|(id, _)| !skip.contains(&id.to_lowercase()))
+            .filter(|(id, _)| !skip.contains(&id.to_lowercase()) && !is_system_package(id))
             .map(|(id, source)| {
                 let name = listed
                     .iter()
@@ -691,6 +711,26 @@ impl Step for AppsRestore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_packages_are_not_saved() {
+        for id in [
+            "Microsoft.AppInstaller",
+            "Microsoft.VCLibs.Desktop.14",
+            "microsoft.vclibs.14",
+            "Microsoft.WindowsAppRuntime.1.8",
+            "Microsoft.UI.Xaml.2.8",
+        ] {
+            assert!(is_system_package(id), "{id}");
+        }
+        for id in [
+            "7zip.7zip",
+            "Microsoft.VisualStudioCode",
+            "Microsoft.VCRedist.2015+.x64",
+        ] {
+            assert!(!is_system_package(id), "{id}");
+        }
+    }
 
     const LIST: &str = "   - \r   \\ \r\
 Name                       Id                                         Version     Available Source

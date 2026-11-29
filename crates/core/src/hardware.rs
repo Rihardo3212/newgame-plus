@@ -104,6 +104,10 @@ fn parse(json: &str, is_laptop: bool) -> Result<Hardware> {
         .filter_map(|g| {
             let vendor_id = pci_vendor(g.pnp_device_id.as_deref().unwrap_or(""))?;
             let name = clean(g.name);
+            // Virtual machines can show a second, nameless copy of the card.
+            if name.is_empty() {
+                return None;
+            }
             let compat = clean(g.adapter_compatibility);
             // Windows' fallback driver: "Microsoft Basic Display Adapter",
             // made by "(Standard display types)" / Microsoft.
@@ -163,7 +167,11 @@ mod tests {
     #[test]
     fn parses_wmi_and_skips_virtual_adapters() {
         let hw = parse(SAMPLE, false).unwrap();
-        assert_eq!(hw.gpus.len(), 2, "the virtual display is left out");
+        assert_eq!(
+            hw.gpus.len(),
+            2,
+            "the virtual and nameless displays are left out"
+        );
         assert_eq!(hw.gpus[0].vendor_id.as_deref(), Some("10DE"));
         assert!(!hw.gpus[0].basic_driver);
         assert!(hw.gpus[1].basic_driver, "no real driver yet");

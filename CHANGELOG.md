@@ -7,6 +7,17 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-30
+
+### Fixed
+- `ngplus.exe` didn't start on a fresh Windows ("VCRUNTIME140.dll was not
+  found"). The C runtime is now built into the exe, so it needs nothing
+  installed first.
+- Windows' own framework packages (App Installer, VCLibs, Windows App
+  Runtime, UI.Xaml) are no longer saved as apps to reinstall.
+- Drivers: a nameless copy of the graphics card, shown in some virtual
+  machines, no longer adds an empty name to the list.
+
 ## [0.8.0] - 2026-11-29
 
 ### Added
@@ -200,7 +211,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.5.0...v0.6.0
