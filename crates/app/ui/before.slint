@@ -3,6 +3,7 @@ import { Theme } from "theme.slint";
 import { Icon, IconPaths } from "icons.slint";
 import { BusyLine, Card, CardTitle, Check, Chip, Footer, JobView, LinkButton, MutedText, Notice, PageHeader, PreviewList, PrimaryButton, SecondaryButton } from "components.slint";
 import { CategoryCard, CheckRow, DriveRow, PreviewSection } from "state.slint";
+import { ReadyView } from "ready.slint";
 
 export global BeforeState {
     // 0 = location + choose, 1 = preview, 2 = backing up / done, 3 = ready to reset
@@ -133,12 +134,15 @@ component CategoryView inherits Card {
                 text: root.card.note;
                 color: Theme.text-muted;
                 font-size: Theme.font-size-small;
+                wrap: word-wrap;
             }
 
             Text {
+                horizontal-stretch: 1;
                 text: root.card.warn;
                 color: Theme.warning;
                 font-size: Theme.font-size-small;
+                wrap: word-wrap;
             }
         }
     }
@@ -293,6 +297,13 @@ export component BeforeScreen inherits VerticalLayout {
         finished-text: @tr("Continue");
         finished-clicked => {
             BeforeState.finished();
+        }
+    }
+
+    if BeforeState.stage == 3: ReadyView {
+        go-home => {
+            BeforeState.stage = 0;
+            root.go-home();
         }
     }
 

@@ -10,9 +10,11 @@ use std::sync::atomic::AtomicBool;
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use ngplus_core::backup_dir::BackupDir;
+use ngplus_core::folders::Conflict;
 use ngplus_core::job::{self, Event, JobLog, Step, StepResult};
 use ngplus_core::plan::{self, Part};
 use ngplus_core::settings::Settings;
+use ngplus_core::tweaks;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -56,7 +58,30 @@ pub enum Command {
         preview: bool,
         #[arg(long, short)]
         yes: bool,
+        /// When a restored file already exists and is different, keep both
+        /// (the old one is renamed). By default such files are skipped.
+        #[arg(long)]
+        replace_existing: bool,
+        /// Leave out these saved folders, comma separated (by name).
+        #[arg(long, value_delimiter = ',')]
+        skip_folders: Vec<String>,
     },
+    /// Turn settings that NewGame+ changed back to how they were.
+    Undo {
+        /// Setting IDs, comma separated. Or use --all.
+        #[arg(value_delimiter = ',')]
+        ids: Vec<String>,
+        /// Undo every setting NewGame+ changed.
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        preview: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Internal: runs an admin job file written by the non-admin app.
+    #[command(hide = true)]
+    RunElevated { job: PathBuf },
 }
 
 fn parse_parts(only: &[String], default: &[Part]) -> anyhow::Result<Vec<Part>> {
@@ -99,13 +124,15 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
                 profile,
                 parts,
             });
-            run_steps(steps, preview, yes, &backup, "backup")
+            run_steps(steps, preview, yes, Some(&backup), "backup")
         }
         Command::Restore {
             from,
             only,
             preview,
             yes,
+            replace_existing,
+            skip_folders,
         } => {
             let backup = match from {
                 Some(path) => BackupDir::new(path),
@@ -134,13 +161,29 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
                     Part::Snapshot,
                 ],
             )?;
-            let steps = plan::restore_steps(&plan::RestoreOptions {
-                backup: backup.clone(),
-                profile,
-                parts,
-                skip_apps: Vec::new(),
-            })?;
-            run_steps(steps, preview, yes, &backup, "restore")
+            let mut opts = plan::RestoreOptions::new(backup.clone(), profile, parts);
+            opts.skip_folders = skip_folders;
+            if replace_existing {
+                opts.conflict = Conflict::KeepBoth;
+            }
+            let steps = plan::restore_steps(&opts)?;
+            run_steps(steps, preview, yes, Some(&backup), "restore")
+        }
+        Command::Undo {
+            ids,
+            all,
+            preview,
+            yes,
+        } => {
+            if !all && ids.is_empty() {
+                bail!("name the settings to undo, or use --all");
+            }
+            let step = tweaks::SettingsUndo::new((!all).then_some(ids))?;
+            run_steps(vec![Box::new(step)], preview, yes, None, "undo")
+        }
+        Command::RunElevated { job } => {
+            ngplus_core::elevate::execute_job_file(&job)?;
+            Ok(ExitCode::SUCCESS)
         }
     }
 }
@@ -149,7 +192,7 @@ fn run_steps(
     mut steps: Vec<Box<dyn Step>>,
     preview_only: bool,
     yes: bool,
-    backup: &BackupDir,
+    backup: Option<&BackupDir>,
     job_name: &str,
 ) -> anyhow::Result<ExitCode> {
     let mut ok = true;
@@ -195,7 +238,9 @@ fn run_steps(
     }
 
     let log = JobLog::none();
-    if let Err(e) = log.add_file(&backup.new_log_file(job_name)) {
+    if let Some(backup) = backup
+        && let Err(e) = log.add_file(&backup.new_log_file(job_name))
+    {
         eprintln!("note: {e}");
     }
     if let Ok(dir) = ngplus_core::paths::log_dir() {

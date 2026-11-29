@@ -49,7 +49,10 @@ impl Part {
 
     /// Parts that exist in this version of the app.
     pub fn available(self) -> bool {
-        matches!(self, Part::Apps | Part::Saves)
+        matches!(
+            self,
+            Part::Apps | Part::Saves | Part::Folders | Part::Settings
+        )
     }
 }
 
@@ -149,6 +152,17 @@ pub fn backup_steps(opts: &BackupOptions) -> Vec<Box<dyn Step>> {
             opts.backup.clone(),
         )));
     }
+    if opts.parts.contains(&Part::Folders) && !opts.profile.folders.is_empty() {
+        steps.push(Box::new(crate::folders::FoldersBackup::new(
+            opts.backup.clone(),
+            opts.profile.folders.clone(),
+        )));
+    }
+    if opts.parts.contains(&Part::Settings) {
+        steps.push(Box::new(crate::tweaks::SettingsBackup::new(
+            opts.backup.clone(),
+        )));
+    }
     steps.push(Box::new(FinishBackup::new(
         opts.backup.clone(),
         opts.profile.clone(),
@@ -164,6 +178,23 @@ pub struct RestoreOptions {
     pub parts: Vec<Part>,
     /// winget IDs to leave out (unticked by the user).
     pub skip_apps: Vec<String>,
+    /// Folder names to leave out.
+    pub skip_folders: Vec<String>,
+    /// What to do with files that already exist and differ.
+    pub conflict: crate::folders::Conflict,
+}
+
+impl RestoreOptions {
+    pub fn new(backup: BackupDir, profile: Profile, parts: Vec<Part>) -> Self {
+        RestoreOptions {
+            backup,
+            profile,
+            parts,
+            skip_apps: Vec::new(),
+            skip_folders: Vec::new(),
+            conflict: Default::default(),
+        }
+    }
 }
 
 /// Steps for "After reset", in the order from PLAN.md:
@@ -181,6 +212,34 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
         steps.push(Box::new(crate::saves::SavesRestore::new(
             opts.backup.clone(),
         )));
+    }
+    if opts.parts.contains(&Part::Folders)
+        && let Ok(saved) = crate::folders::read_saved(&opts.backup)
+    {
+        let folders: Vec<_> = saved
+            .folders
+            .into_iter()
+            .filter(|f| {
+                !opts
+                    .skip_folders
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case(&f.name))
+            })
+            .collect();
+        if !folders.is_empty() {
+            steps.push(Box::new(crate::folders::FoldersRestore::new(
+                opts.backup.clone(),
+                folders,
+                opts.conflict,
+            )));
+        }
+    }
+    if opts.parts.contains(&Part::Settings) {
+        let ids =
+            crate::tweaks::SettingsRestore::wanted_ids(&opts.backup, &opts.profile.tweaks.enable);
+        if !ids.is_empty() {
+            steps.push(Box::new(crate::tweaks::SettingsRestore::new(ids)?));
+        }
     }
     Ok(steps)
 }
@@ -229,12 +288,11 @@ mod tests {
             manual: vec![],
         };
         crate::error::write_toml(backup.apps_dir().join("apps.toml"), &saved).unwrap();
-        let steps = restore_steps(&RestoreOptions {
+        let steps = restore_steps(&RestoreOptions::new(
             backup,
-            profile: Profile::built_in_default(),
-            parts: vec![Part::Apps],
-            skip_apps: vec![],
-        })
+            Profile::built_in_default(),
+            vec![Part::Apps],
+        ))
         .unwrap();
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0].title(), "Reinstall apps");

@@ -7,6 +7,37 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+### Added
+- **Folders**: back up the profile's folders (Documents and Pictures by
+  default) plus any you add with **Add folder**. Sizes are shown before the
+  backup, exclude patterns are respected, OneDrive online-only files are
+  skipped (they would be downloaded), and a second backup only copies what
+  changed. Paths are saved as `%USERPROFILE%\...`, so they work for a new
+  user name.
+- Restoring folders never deletes anything. Files that are already there and
+  different are left alone, or, with **keep both** (`--replace-existing`),
+  the file on the PC is renamed to `name (before NewGame+).ext` first.
+- **Settings**: dark mode, file extensions, hidden files, File Explorer opening
+  This PC, the classic right-click menu, taskbar alignment, the Task view
+  button and Start menu web suggestions (`data/tweaks.toml`). The backup notes
+  which ones are on; After reset turns them on again, together with the
+  profile's list.
+- Every setting can be undone exactly: the old values (and registry keys that
+  didn't exist) are recorded in `%LOCALAPPDATA%\NewGamePlus\tweaks-applied.toml`.
+  `ngplus undo --all` (or `undo <ids>`) puts them back, with a preview first.
+- Settings that need admin rights ask Windows once (UAC) for the whole batch.
+- **Ready to reset** screen after a backup: finds Windows ISOs on your drives,
+  mounts one read-only and starts Windows setup; or opens *Reset this PC*; or
+  explains the USB route. It shows the drive Windows is on, so the right one
+  is picked in setup, and warns about *Delete files from all drives*.
+- After reset mentions `C:\Windows.old` when the old install is still there.
+
+### Changed
+- The gaming profile no longer lists a taskbar "End task" setting; there is no
+  Microsoft documentation for it yet.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
@@ -63,6 +94,7 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rihardo3212/newgame-plus/releases/tag/v0.2.0

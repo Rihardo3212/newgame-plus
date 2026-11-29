@@ -50,3 +50,25 @@ The command line works too:
 ```powershell
 B:\NewGamePlus\ngplus.exe restore --from B:\NewGamePlus --preview
 ```
+
+### Folders and settings
+
+1. Before step 2, put a few files in `Documents`, and change some settings:
+   dark mode, show file extensions, taskbar on the left.
+2. Back up. The **Settings** card lists what it found.
+3. After the "reset", restore. Folders come back; files that are already
+   there are left alone unless **keep both** is ticked.
+4. The settings are turned on again. Some need a sign-out to show.
+5. Undo them and check that everything is back to the Windows defaults:
+
+```powershell
+B:\NewGamePlus\ngplus.exe undo --all --preview
+B:\NewGamePlus\ngplus.exe undo --all
+```
+
+### Ready to reset
+
+After a backup, **Continue** opens *Ready to reset*. Copy a Windows 11 ISO
+into `%TEMP%\NewGamePlus-sandbox\backup` first and it is found on B:.
+**Mount & start setup** mounts it and starts Windows setup; close setup
+before it gets to installing. The sandbox can't reinstall itself.

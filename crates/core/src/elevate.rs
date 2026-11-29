@@ -1,0 +1,193 @@
+//! Running admin-only actions. NewGame+ runs as the normal user; when some
+//! steps need admin rights it starts itself once more, elevated, with a job
+//! file (`ngplus.exe run-elevated <job.toml>`), waits, and reads the
+//! results back. Windows shows its usual UAC prompt for that.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::registry::{Registry, WinRegistry};
+use crate::tweaks::{self, Journal};
+
+/// Something to do with admin rights.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Action {
+    ApplyTweak { id: String },
+    UndoTweak { id: String },
+}
+
+impl Action {
+    pub fn describe(&self) -> String {
+        match self {
+            Action::ApplyTweak { id } => format!("apply {id}"),
+            Action::UndoTweak { id } => format!("undo {id}"),
+        }
+    }
+}
+
+/// The job file handed to the elevated process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ElevatedJob {
+    /// Undo journal of the user who started the job.
+    pub journal: PathBuf,
+    /// Where the elevated process writes its results.
+    pub result: PathBuf,
+    pub actions: Vec<Action>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionResult {
+    pub action: String,
+    pub ok: bool,
+    #[serde(default)]
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ElevatedResult {
+    pub results: Vec<ActionResult>,
+}
+
+/// Whether this process has admin rights (high integrity level).
+pub fn is_elevated() -> bool {
+    let mut cmd = crate::process::command("whoami");
+    cmd.arg("/groups");
+    crate::process::run(cmd)
+        .map(|o| o.stdout.contains("S-1-16-12288") || o.stdout.contains("S-1-16-16384"))
+        .unwrap_or(false)
+}
+
+/// Does the actions. Used by the elevated process, and by tests with a fake
+/// registry.
+pub fn perform(reg: &mut dyn Registry, job: &ElevatedJob) -> Result<ElevatedResult> {
+    let mut journal = Journal::load(&job.journal)?;
+    let mut out = ElevatedResult::default();
+    for action in &job.actions {
+        let result = match action {
+            Action::ApplyTweak { id } => match tweaks::find(id) {
+                Some(t) => tweaks::apply(reg, &mut journal, t),
+                None => Err(Error::msg(format!("unknown setting {id}"))),
+            },
+            Action::UndoTweak { id } => tweaks::undo(reg, &mut journal, id).and_then(|found| {
+                if found {
+                    Ok(())
+                } else {
+                    Err(Error::msg(format!("{id} isn't in the undo list")))
+                }
+            }),
+        };
+        // Save after every action, so undo information is never lost.
+        journal.save(&job.journal)?;
+        out.results.push(ActionResult {
+            action: action.describe(),
+            ok: result.is_ok(),
+            message: result.err().map(|e| e.to_string()).unwrap_or_default(),
+        });
+    }
+    Ok(out)
+}
+
+/// Entry point of `ngplus.exe run-elevated <job.toml>`.
+pub fn execute_job_file(path: &Path) -> Result<()> {
+    let job: ElevatedJob = crate::error::read_toml(path)?;
+    let result = perform(&mut WinRegistry, &job)?;
+    crate::error::write_toml(&job.result, &result)
+}
+
+/// Starts `ngplus.exe run-elevated` with UAC, waits for it, and returns
+/// what it did. Fails if the user says no to the UAC prompt.
+pub fn run_elevated(actions: Vec<Action>, journal: &Path) -> Result<ElevatedResult> {
+    let dir = crate::paths::local_data_dir()
+        .map_err(|e| Error::msg(e.to_string()))?
+        .join("jobs");
+    crate::error::create_dir_all(&dir)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let job_path = dir.join(format!("elevated-{stamp}.toml"));
+    let result_path = dir.join(format!("elevated-{stamp}-result.toml"));
+    let job = ElevatedJob {
+        journal: journal.to_path_buf(),
+        result: result_path.clone(),
+        actions,
+    };
+    crate::error::write_toml(&job_path, &job)?;
+
+    let exe = std::env::current_exe().map_err(|e| Error::msg(e.to_string()))?;
+    let script = format!(
+        "$p = Start-Process -FilePath {} -ArgumentList @('run-elevated', {}) -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode",
+        crate::process::ps_quote(&exe.to_string_lossy()),
+        crate::process::ps_quote(&format!("\"{}\"", job_path.display())),
+    );
+    let out = crate::process::powershell(&script)?;
+    if !result_path.is_file() {
+        let why = crate::process::first_line(&out.stderr).unwrap_or("");
+        return Err(if why.contains("canceled") || why.contains("cancelled") {
+            Error::msg("Windows didn't get admin permission (the prompt was declined).")
+        } else {
+            Error::msg(format!("the admin step didn't finish. {why}"))
+        });
+    }
+    let result: ElevatedResult = crate::error::read_toml(&result_path)?;
+    // The job files are ours; they're only kept until the result is read.
+    let _ = std::fs::remove_file(&job_path);
+    let _ = std::fs::remove_file(&result_path);
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::{FakeRegistry, Hive, RegData};
+
+    #[test]
+    fn job_file_roundtrip() {
+        let job = ElevatedJob {
+            journal: PathBuf::from(r"C:\j.toml"),
+            result: PathBuf::from(r"C:\r.toml"),
+            actions: vec![
+                Action::ApplyTweak { id: "a".into() },
+                Action::UndoTweak { id: "b".into() },
+            ],
+        };
+        let text = toml::to_string(&job).unwrap();
+        assert!(text.contains("kind = \"apply_tweak\""));
+        assert_eq!(toml::from_str::<ElevatedJob>(&text).unwrap(), job);
+    }
+
+    #[test]
+    fn perform_applies_undoes_and_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let job = ElevatedJob {
+            journal: dir.path().join("j.toml"),
+            result: dir.path().join("r.toml"),
+            actions: vec![
+                Action::ApplyTweak {
+                    id: "taskbar_left".into(),
+                },
+                Action::ApplyTweak { id: "nope".into() },
+                Action::UndoTweak {
+                    id: "taskbar_left".into(),
+                },
+                Action::UndoTweak {
+                    id: "taskbar_left".into(),
+                },
+            ],
+        };
+        let mut reg = FakeRegistry::new();
+        let result = perform(&mut reg, &job).unwrap();
+        let ok: Vec<bool> = result.results.iter().map(|r| r.ok).collect();
+        assert_eq!(ok, [true, false, true, false]);
+        assert_eq!(
+            reg.get(
+                Hive::CurrentUser,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                "TaskbarAl"
+            )
+            .unwrap(),
+            None::<RegData>
+        );
+        assert!(Journal::load(&job.journal).unwrap().applied.is_empty());
+    }
+}

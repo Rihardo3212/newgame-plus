@@ -2874,7 +2874,7 @@ dependencies = [
 
 [[package]]
 name = "ngplus"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2897,7 +2897,7 @@ dependencies = [
 
 [[package]]
 name = "ngplus-core"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "globset",

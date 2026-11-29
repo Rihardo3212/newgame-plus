@@ -29,6 +29,8 @@ pub struct Settings {
     pub profile_builtin: Option<String>,
     /// Last backup folder used.
     pub last_backup: Option<String>,
+    /// Folders added with "Add folder", backed up on top of the profile's.
+    pub extra_folders: Vec<crate::profile::FolderSpec>,
 }
 
 impl Default for Settings {
@@ -40,6 +42,7 @@ impl Default for Settings {
             profile_path: None,
             profile_builtin: None,
             last_backup: None,
+            extra_folders: Vec::new(),
         }
     }
 }

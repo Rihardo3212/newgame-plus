@@ -1,0 +1,302 @@
+// "Ready to reset": shown after a backup. Three ways to reinstall Windows,
+// best first (PLAN.md 5.11). NewGame+ never reinstalls Windows itself.
+
+import { Theme } from "theme.slint";
+import { Badge, BusyLine, Card, CardTitle, Footer, LinkButton, MutedText, Notice, PageHeader, PrimaryButton, SecondaryButton } from "components.slint";
+
+export global ReadyState {
+    in-out property <string> summary;
+    // "D:"
+    in-out property <string> backup-drive;
+    in-out property <string> exe-path;
+    in-out property <bool> searching;
+    in-out property <string> iso-path;
+    in-out property <string> iso-detail;
+    in-out property <bool> iso-mounted;
+    in-out property <bool> iso-busy;
+    in-out property <string> iso-error;
+    in-out property <string> disk;
+    callback mount-or-start();
+    callback browse-iso();
+    callback open-recovery();
+    callback open-download();
+}
+
+component Warning inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 8px;
+    Rectangle {
+        width: 3px;
+        border-radius: 2px;
+        background: Theme.warning;
+    }
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.text;
+        color: Theme.warning;
+        wrap: word-wrap;
+        font-size: Theme.font-size-small;
+    }
+}
+
+component StepLine inherits HorizontalLayout {
+    in property <int> number;
+    in property <string> text;
+    spacing: 10px;
+    Rectangle {
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.surface-raised;
+        Text {
+            text: root.number;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.text;
+        }
+    }
+
+    Text {
+        text: root.text;
+        vertical-alignment: center;
+        color: Theme.text;
+    }
+}
+
+component WayCard inherits Card {
+    in property <string> title;
+    in property <string> badge;
+    in property <string> text;
+    min-width: 240px;
+    // Small, so the three cards share the width equally.
+    preferred-width: 100px;
+    VerticalLayout {
+        padding: Theme.card-padding;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            CardTitle {
+                text: root.title;
+            }
+
+            if root.badge != "": VerticalLayout {
+                alignment: center;
+                Badge {
+                    text: root.badge;
+                }
+            }
+        }
+
+        MutedText {
+            text: root.text;
+            wrap: word-wrap;
+        }
+
+        @children
+    }
+}
+
+export component ReadyView inherits VerticalLayout {
+    callback go-home;
+    spacing: 24px;
+
+    PageHeader {
+        eyebrow: @tr("BEFORE RESET · DONE");
+        title: @tr("Ready to reset");
+        stages: [@tr("Location"), @tr("Choose"), @tr("Preview"), @tr("Back up")];
+        stage: 4;
+    }
+
+    Notice {
+        kind: "success";
+        title: @tr("Your progress is saved");
+        text: ReadyState.summary;
+    }
+
+    Text {
+        text: @tr("Choose how to reinstall Windows");
+        font-size: 18px;
+        font-weight: 600;
+        color: Theme.text;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.card-gap;
+        alignment: stretch;
+
+        WayCard {
+            horizontal-stretch: 1;
+            title: @tr("From an ISO");
+            badge: @tr("RECOMMENDED");
+            text: @tr("No USB needed. Runs Windows setup from the ISO file.");
+
+            if ReadyState.searching: BusyLine {
+                text: @tr("Looking for ISO files…");
+            }
+            if !ReadyState.searching && ReadyState.iso-path != "": VerticalLayout {
+                spacing: 2px;
+                MutedText {
+                    text: ReadyState.iso-mounted ? @tr("Mounted") : @tr("Found");
+                    font-size: Theme.font-size-small;
+                }
+
+                Text {
+                    text: ReadyState.iso-path;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                if ReadyState.iso-detail != "": MutedText {
+                    text: ReadyState.iso-detail;
+                    font-size: Theme.font-size-small;
+                }
+            }
+            if !ReadyState.searching && ReadyState.iso-path == "": VerticalLayout {
+                spacing: 6px;
+                MutedText {
+                    text: @tr("No Windows ISO found on your drives.");
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: @tr("Download Windows 11 from Microsoft");
+                        clicked => {
+                            ReadyState.open-download();
+                        }
+                    }
+                }
+            }
+            if ReadyState.iso-error != "": Text {
+                text: ReadyState.iso-error;
+                color: Theme.danger;
+                wrap: word-wrap;
+                font-size: Theme.font-size-small;
+            }
+            Warning {
+                text: @tr("In setup choose Change what to keep → Nothing.");
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: start;
+                    PrimaryButton {
+                        text: ReadyState.iso-mounted ? @tr("Start setup") : @tr("Mount & start setup");
+                        enabled: ReadyState.iso-path != "" && !ReadyState.iso-busy;
+                        clicked => {
+                            ReadyState.mount-or-start();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    LinkButton {
+                        text: @tr("Choose another ISO…");
+                        clicked => {
+                            ReadyState.browse-iso();
+                        }
+                    }
+                }
+            }
+        }
+
+        WayCard {
+            horizontal-stretch: 1;
+            title: @tr("Reset this PC");
+            text: @tr("Built into Windows. Nothing to download first.");
+
+            StepLine {
+                number: 1;
+                text: @tr("Reset PC");
+            }
+
+            StepLine {
+                number: 2;
+                text: @tr("Remove everything");
+            }
+
+            StepLine {
+                number: 3;
+                text: @tr("Cloud download");
+            }
+
+            Warning {
+                text: @tr("Leave \"Delete files from all drives\" off. Your backup is on ") + ReadyState.backup-drive + ".";
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                SecondaryButton {
+                    text: @tr("Open Recovery settings");
+                    clicked => {
+                        ReadyState.open-recovery();
+                    }
+                }
+            }
+        }
+
+        WayCard {
+            horizontal-stretch: 1;
+            title: @tr("USB stick");
+            text: @tr("The cleanest install. Also works if Windows won't start.");
+
+            VerticalLayout {
+                spacing: 2px;
+                MutedText {
+                    text: @tr("Install only to this drive");
+                    font-size: Theme.font-size-small;
+                }
+
+                Text {
+                    text: ReadyState.disk;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+
+            Warning {
+                text: @tr("Delete or format only this one in setup.");
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                SecondaryButton {
+                    text: @tr("Get Media Creation Tool");
+                    clicked => {
+                        ReadyState.open-download();
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+    }
+
+    Footer {
+        text: @tr("After the reset, open ") + ReadyState.exe-path + @tr(" and choose After reset.");
+        SecondaryButton {
+            text: @tr("Back to Home");
+            clicked => {
+                root.go-home();
+            }
+        }
+    }
+}

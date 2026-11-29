@@ -7,3 +7,12 @@
 winget_id = "mtkennerly.ludusavi"
 exe = "ludusavi.exe"
 homepage = "https://github.com/mtkennerly/ludusavi"
+
+[links]
+# Microsoft's page with the Windows 11 ISO and the Media Creation Tool.
+windows_download = "https://www.microsoft.com/software-download/windows11"
+# Settings > System > Recovery.
+recovery_settings = "ms-settings:recovery"
+# Settings > System > Storage (Temporary files has "Previous Windows
+# installation(s)" can be removed).
+storage_settings = "ms-settings:storagesense"

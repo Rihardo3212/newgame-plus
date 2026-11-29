@@ -18,6 +18,10 @@ export global AfterState {
     in-out property <int> preset-index: 1;
     in-out property <bool> preparing;
     in-out property <[PreviewSection]> preview;
+    in-out property <[CheckRow]> folders;
+    in-out property <bool> keep-both;
+    // "C:Windows.old" when the old install is still there.
+    in-out property <string> windows-old;
     callback search();
     callback browse();
     callback pick(int);
@@ -25,6 +29,9 @@ export global AfterState {
     callback toggle-app(int);
     callback set-all-apps(bool);
     callback set-preset(int);
+    callback toggle-folder(int);
+    callback toggle-keep-both();
+    callback open-storage();
     callback make-preview();
     callback run();
     callback finished();
@@ -179,6 +186,22 @@ export component AfterScreen inherits VerticalLayout {
             stage: 1;
         }
 
+        if AfterState.windows-old != "": Notice {
+            kind: "info";
+            title: @tr("Your old Windows is still in ") + AfterState.windows-old;
+            text: @tr("Restore first in case something is missing. Windows removes it by itself after about 10 days, or you can free the space now under Temporary files.");
+        }
+
+        if AfterState.windows-old != "": HorizontalLayout {
+            alignment: start;
+            LinkButton {
+                text: @tr("Open storage settings");
+                clicked => {
+                    AfterState.open-storage();
+                }
+            }
+        }
+
         HorizontalLayout {
             spacing: 16px;
             alignment: stretch;
@@ -240,6 +263,37 @@ export component AfterScreen inherits VerticalLayout {
                                 color: Theme.danger;
                                 font-size: Theme.font-size-small;
                                 wrap: word-wrap;
+                                }
+                            }
+                            if card.key == "folders" && card.available && card.checked && AfterState.folders.length > 0: VerticalLayout {
+                                padding-left: 30px;
+                                spacing: 6px;
+                                for folder[f] in AfterState.folders: HorizontalLayout {
+                                    spacing: 12px;
+                                    Check {
+                                        horizontal-stretch: 1;
+                                        text: folder.label;
+                                        checked: folder.checked;
+                                        box-size: 16px;
+                                        toggled => {
+                                            AfterState.toggle-folder(f);
+                                        }
+                                    }
+
+                                    Text {
+                                        text: folder.detail;
+                                        color: Theme.text-muted;
+                                        font-size: Theme.font-size-small;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Check {
+                                    text: @tr("If a file is already there and different, keep both");
+                                    checked: AfterState.keep-both;
+                                    box-size: 16px;
+                                    toggled => {
+                                        AfterState.toggle-keep-both();
+                                    }
                                 }
                             }
                             if card.key == "debloat" && card.available && card.checked: HorizontalLayout {

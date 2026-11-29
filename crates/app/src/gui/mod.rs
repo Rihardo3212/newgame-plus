@@ -6,6 +6,7 @@
 mod after;
 mod before;
 mod jobrun;
+mod ready;
 mod util;
 
 use std::process::ExitCode;
@@ -26,6 +27,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
     jobrun::init(&ui);
     before::init(&ui);
     after::init(&ui);
+    ready::init(&ui);
     refresh_home(&ui);
 
     let weak = ui.as_weak();

@@ -1,22 +1,27 @@
-//! "Before reset": pick a drive, choose what to save, preview, back up.
+//! "Before reset": pick a drive, choose what to save, preview, back up, then
+//! "Ready to reset".
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ngplus_core::apps::AppsBackup;
-use ngplus_core::backup_dir::{BackupDir, ago, check_location};
+use ngplus_core::backup_dir::{BackupDir, ago, check_location, plural};
+use ngplus_core::folders::{self, FoldersBackup};
 use ngplus_core::job::{JobLog, Preview, Step};
-use ngplus_core::paths::format_bytes;
+use ngplus_core::paths::{contract_env, format_bytes};
 use ngplus_core::plan::{FinishBackup, Part};
-use ngplus_core::profile::Profile;
+use ngplus_core::profile::{FolderSpec, Profile};
 use ngplus_core::saves::SavesBackup;
 use ngplus_core::settings::Settings;
 use ngplus_core::system::Drive;
+use ngplus_core::tweaks::SettingsBackup;
 use slint::{ComponentHandle, SharedString};
 
 use super::util::{card, chips, model, section, strings};
-use super::{jobrun, refresh_home};
-use crate::{AppWindow, BeforeState, DriveRow, Screen};
+use super::{jobrun, ready, refresh_home};
+use crate::{AppWindow, BeforeState, CheckRow, DriveRow};
 
 const CARDS: [(Part, &str); 4] = [
     (Part::Apps, "Apps"),
@@ -25,16 +30,51 @@ const CARDS: [(Part, &str); 4] = [
     (Part::Settings, "Settings"),
 ];
 
+type Slot<T> = Arc<Mutex<Option<T>>>;
+type PreviewResult = Option<Result<Preview, String>>;
+
+struct FolderChoice {
+    spec: FolderSpec,
+    checked: bool,
+    /// Added with "Add folder" (kept in settings), not from the profile.
+    extra: bool,
+}
+
+impl FolderChoice {
+    fn key(&self) -> String {
+        folder_key(&self.spec)
+    }
+}
+
+fn folder_key(spec: &FolderSpec) -> String {
+    spec.expanded_path()
+        .to_string_lossy()
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
+
 struct Before {
     drives: Vec<Drive>,
     backup: Option<BackupDir>,
     profile: Profile,
     checked: [bool; 4],
-    apps_step: Arc<Mutex<Option<AppsBackup>>>,
-    apps_preview: Option<Result<Preview, String>>,
-    saves_step: Arc<Mutex<Option<SavesBackup>>>,
-    saves_preview: Option<Result<Preview, String>>,
+    apps_step: Slot<AppsBackup>,
+    apps_preview: PreviewResult,
+    saves_step: Slot<SavesBackup>,
+    saves_preview: PreviewResult,
     saves_info: Option<SavesInfo>,
+    settings_step: Slot<SettingsBackup>,
+    settings_preview: PreviewResult,
+    settings_names: Vec<String>,
+    folders: Vec<FolderChoice>,
+    /// (files, bytes) per folder key; `None` = the folder doesn't exist.
+    /// Missing key = still counting.
+    folder_info: HashMap<String, Option<(usize, u64)>>,
+    folder_message: String,
+    folders_step: Slot<FoldersBackup>,
+    folders_preview: PreviewResult,
+    /// Bumped on every "Preview backup", so a late result is ignored.
+    preview_gen: u32,
     /// Background scans still running.
     scanning: u8,
     scanned: bool,
@@ -59,6 +99,15 @@ thread_local! {
         saves_step: Arc::new(Mutex::new(None)),
         saves_preview: None,
         saves_info: None,
+        settings_step: Arc::new(Mutex::new(None)),
+        settings_preview: None,
+        settings_names: Vec::new(),
+        folders: Vec::new(),
+        folder_info: HashMap::new(),
+        folder_message: String::new(),
+        folders_step: Arc::new(Mutex::new(None)),
+        folders_preview: None,
+        preview_gen: 0,
         scanning: 0,
         scanned: false,
     });
@@ -66,6 +115,14 @@ thread_local! {
 
 fn with<R>(f: impl FnOnce(&mut Before) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
+}
+
+fn take<T>(slot: &Slot<T>) -> Option<T> {
+    slot.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+fn put<T>(slot: &Slot<T>, value: T) {
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(value);
 }
 
 pub fn init(ui: &AppWindow) {
@@ -76,7 +133,10 @@ pub fn init(ui: &AppWindow) {
     state.on_refresh(move || {
         if let Some(ui) = weak.upgrade() {
             refresh_drives(&ui);
-            with(|s| s.scanned = false);
+            with(|s| {
+                s.scanned = false;
+                s.folder_info.clear();
+            });
             scan(&ui);
         }
     });
@@ -100,8 +160,26 @@ pub fn init(ui: &AppWindow) {
         }
     });
 
-    state.on_add_folder(|| {});
-    state.on_toggle_folder(|_| {});
+    let weak = ui.as_weak();
+    state.on_add_folder(move || {
+        if let Some(ui) = weak.upgrade() {
+            add_folder(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
+    state.on_toggle_folder(move |index| {
+        if let Some(ui) = weak.upgrade() {
+            with(|s| {
+                if let Some(f) = s.folders.get_mut(index as usize) {
+                    f.checked = !f.checked;
+                }
+                s.folder_message.clear();
+            });
+            save_extra_folders();
+            render(&ui);
+        }
+    });
 
     let weak = ui.as_weak();
     state.on_make_preview(move || {
@@ -120,20 +198,76 @@ pub fn init(ui: &AppWindow) {
     let weak = ui.as_weak();
     state.on_finished(move || {
         if let Some(ui) = weak.upgrade() {
-            ui.global::<BeforeState>().set_stage(0);
-            ui.set_current_screen(Screen::Home);
+            let backup = with(|s| s.backup.clone());
+            match backup {
+                Some(b) if b.exists() => {
+                    ui.global::<BeforeState>().set_stage(3);
+                    ready::enter(&ui, b);
+                }
+                _ => {
+                    ui.global::<BeforeState>().set_stage(0);
+                    ui.set_current_screen(crate::Screen::Home);
+                }
+            }
         }
     });
 }
 
 /// Called when the screen is opened.
 pub fn on_enter(ui: &AppWindow) {
-    if ui.global::<BeforeState>().get_stage() != 0 {
+    let state = ui.global::<BeforeState>();
+    if state.get_stage() == 3 {
+        // Coming back after "Ready to reset": start over.
+        state.set_stage(0);
+    }
+    if state.get_stage() != 0 {
         return;
     }
-    with(|s| s.profile = Settings::load().load_profile());
+    let settings = Settings::load();
+    with(|s| {
+        s.profile = settings.load_profile();
+        load_folders(s, &settings);
+    });
     refresh_drives(ui);
     scan(ui);
+}
+
+/// Profile folders plus the ones added earlier, keeping ticks the user
+/// already changed in this session.
+fn load_folders(s: &mut Before, settings: &Settings) {
+    let old: HashMap<String, bool> = s.folders.iter().map(|f| (f.key(), f.checked)).collect();
+    let mut list: Vec<FolderChoice> = Vec::new();
+    let profile = s.profile.folders.iter().map(|f| (f, false));
+    let extra = settings.extra_folders.iter().map(|f| (f, true));
+    for (spec, is_extra) in profile.chain(extra) {
+        let key = folder_key(spec);
+        if list.iter().any(|f| f.key() == key) {
+            continue;
+        }
+        list.push(FolderChoice {
+            spec: spec.clone(),
+            checked: old.get(&key).copied().unwrap_or(true),
+            extra: is_extra,
+        });
+    }
+    s.folders = list;
+}
+
+fn save_extra_folders() {
+    let extra: Vec<FolderSpec> = with(|s| {
+        s.folders
+            .iter()
+            .filter(|f| f.extra && f.checked)
+            .map(|f| f.spec.clone())
+            .collect()
+    });
+    let mut settings = Settings::load();
+    if settings.extra_folders != extra {
+        settings.extra_folders = extra;
+        if let Err(e) = settings.save() {
+            tracing::warn!(%e, "could not save added folders");
+        }
+    }
 }
 
 fn refresh_drives(ui: &AppWindow) {
@@ -146,7 +280,7 @@ fn refresh_drives(ui: &AppWindow) {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             let last = Settings::load()
                 .last_backup
-                .and_then(|p| ngplus_core::paths::drive_of(std::path::Path::new(&p)));
+                .and_then(|p| ngplus_core::paths::drive_of(Path::new(&p)));
             let current = with(|s| {
                 s.backup
                     .as_ref()
@@ -221,8 +355,8 @@ fn select_drive(ui: &AppWindow, index: usize) {
     render(ui);
 }
 
-/// Scans what can be backed up (in the background): apps and game saves run
-/// side by side.
+/// Scans what can be backed up, in the background: apps, game saves and
+/// settings side by side, and folder sizes one by one.
 fn scan(ui: &AppWindow) {
     let start = with(|s| {
         if s.scanning > 0 || s.scanned {
@@ -231,25 +365,28 @@ fn scan(ui: &AppWindow) {
         s.apps_preview = None;
         s.saves_preview = None;
         s.saves_info = None;
+        s.settings_preview = None;
         let saves = s.profile.saves.enabled && Part::Saves.available();
-        s.scanning = if saves { 2 } else { 1 };
+        s.scanning = if saves { 3 } else { 2 };
         Some((
             s.profile.apps.skip.clone(),
             s.apps_step.clone(),
             saves.then(|| s.saves_step.clone()),
+            s.settings_step.clone(),
         ))
     });
-    let Some((skip, apps_slot, saves_slot)) = start else {
+    let Some((skip, apps_slot, saves_slot, settings_slot)) = start else {
+        scan_folder_sizes(ui);
         return;
     };
     render(ui);
 
+    // The backup folder is set when the user starts; any path works for scanning.
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        // The backup folder is set when the user starts; any path works for scanning.
         let mut step = AppsBackup::new(BackupDir::new("."), skip);
         let preview = step.preview().map_err(|e| e.to_string());
-        *apps_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
+        put(&apps_slot, step);
         let _ = weak.upgrade_in_event_loop(move |ui| {
             with(|s| s.apps_preview = Some(preview));
             scan_done(&ui);
@@ -266,7 +403,7 @@ fn scan(ui: &AppWindow) {
                 names: step.scan().map(|s| s.names()).unwrap_or_default(),
                 bytes: step.scan().map(|s| s.total_bytes()).unwrap_or(0),
             };
-            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
+            put(&slot, step);
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 with(|s| {
                     s.saves_preview = Some(preview);
@@ -276,6 +413,23 @@ fn scan(ui: &AppWindow) {
             });
         });
     }
+
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut step = SettingsBackup::new(BackupDir::new("."));
+        let preview = step.preview().map_err(|e| e.to_string());
+        let names = step.found_names();
+        put(&settings_slot, step);
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            with(|s| {
+                s.settings_preview = Some(preview);
+                s.settings_names = names;
+            });
+            scan_done(&ui);
+        });
+    });
+
+    scan_folder_sizes(ui);
 }
 
 fn scan_done(ui: &AppWindow) {
@@ -285,6 +439,122 @@ fn scan_done(ui: &AppWindow) {
             s.scanned = true;
         }
     });
+    render(ui);
+}
+
+/// Counts files and bytes of every folder not counted yet.
+fn scan_folder_sizes(ui: &AppWindow) {
+    let specs: Vec<FolderSpec> = with(|s| {
+        s.folders
+            .iter()
+            .filter(|f| !s.folder_info.contains_key(&f.key()))
+            .map(|f| f.spec.clone())
+            .collect()
+    });
+    if specs.is_empty() {
+        return;
+    }
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        for spec in specs {
+            let root = spec.expanded_path();
+            let info = root.is_dir().then(|| {
+                let exclude = folders::exclude_set(&spec.exclude)
+                    .or_else(|_| folders::exclude_set(&[]))
+                    .ok();
+                match exclude {
+                    Some(ex) => {
+                        let scan = folders::scan(&root, &ex);
+                        (scan.files.len(), scan.bytes())
+                    }
+                    None => (0, 0),
+                }
+            });
+            let key = folder_key(&spec);
+            let alive = weak
+                .upgrade_in_event_loop(move |ui| {
+                    with(|s| s.folder_info.insert(key, info));
+                    render(&ui);
+                })
+                .is_ok();
+            if !alive {
+                break;
+            }
+        }
+    });
+}
+
+/// Why a folder can't be added, if it can't.
+fn folder_problem(path: &Path, backup: Option<&BackupDir>, s: &Before) -> Option<String> {
+    let text = path.to_string_lossy().to_lowercase();
+    let text = text.trim_end_matches('\\');
+    if path.parent().is_none() || text.len() <= 3 {
+        return Some("Pick a folder, not a whole drive.".into());
+    }
+    let windows = format!(
+        "{}\\windows",
+        ngplus_core::paths::windows_drive().to_lowercase()
+    );
+    if text == windows || text.starts_with(&format!("{windows}\\")) {
+        return Some("The Windows folder can't be backed up.".into());
+    }
+    if let Some(b) = backup {
+        let root = b.root().to_string_lossy().to_lowercase();
+        let root = root.trim_end_matches('\\');
+        let inside = |a: &str, b: &str| a == b || a.starts_with(&format!("{b}\\"));
+        if inside(text, root) || inside(root, text) {
+            return Some("That folder holds the backup itself; pick another one.".into());
+        }
+    }
+    if s.folders.iter().any(|f| f.key() == text && f.checked) {
+        return Some("That folder is already in the list.".into());
+    }
+    None
+}
+
+fn add_folder(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    // The dialog is modal; keep it off the event loop thread.
+    std::thread::spawn(move || {
+        let picked = rfd::FileDialog::new()
+            .set_title("Choose a folder to back up")
+            .pick_folder();
+        let Some(path) = picked else { return };
+        let _ = weak.upgrade_in_event_loop(move |ui| added_folder(&ui, path));
+    });
+}
+
+fn added_folder(ui: &AppWindow, path: PathBuf) {
+    let problem = with(|s| folder_problem(&path, s.backup.as_ref(), s));
+    if let Some(problem) = problem {
+        with(|s| s.folder_message = problem);
+        render(ui);
+        return;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+    let spec = FolderSpec {
+        name,
+        path: contract_env(&path.to_string_lossy()),
+        exclude: Vec::new(),
+    };
+    with(|s| {
+        s.folder_message.clear();
+        let key = folder_key(&spec);
+        match s.folders.iter_mut().find(|f| f.key() == key) {
+            // An unticked one: just tick it again.
+            Some(f) => f.checked = true,
+            None => s.folders.push(FolderChoice {
+                spec,
+                checked: true,
+                extra: true,
+            }),
+        }
+    });
+    save_extra_folders();
+    scan_folder_sizes(ui);
     render(ui);
 }
 
@@ -312,55 +582,158 @@ fn saves_card(c: &mut crate::CategoryCard, s: &Before) {
     }
 }
 
+fn apps_card(c: &mut crate::CategoryCard, s: &Before) {
+    match &s.apps_preview {
+        None => c.busy = true,
+        Some(Ok(p)) => {
+            let names: Vec<String> = p
+                .items
+                .iter()
+                .filter(|i| i.kind == ngplus_core::job::ItemKind::Add)
+                .map(|i| i.label.clone())
+                .collect();
+            let manual = p.items.len() - names.len();
+            c.count = format!("{} found", names.len() + manual).into();
+            let (chips, more) = chips(&names, 4);
+            c.chips = chips;
+            c.more = more;
+            if manual > 0 {
+                c.note = format!("{} via winget · ", names.len()).into();
+                c.warn = format!("{manual} need a manual install").into();
+            } else {
+                c.note = format!("{} via winget", names.len()).into();
+            }
+        }
+        Some(Err(e)) => c.error = e.as_str().into(),
+    }
+}
+
+/// (files, bytes) of the ticked folders that exist, and whether any is
+/// still being counted.
+fn chosen_folder_totals(s: &Before) -> (usize, u64, usize, bool) {
+    let (mut files, mut bytes, mut count, mut counting) = (0, 0, 0, false);
+    for f in s.folders.iter().filter(|f| f.checked) {
+        match s.folder_info.get(&f.key()) {
+            None => counting = true,
+            Some(Some((n, b))) => {
+                files += n;
+                bytes += b;
+                count += 1;
+            }
+            Some(None) => {}
+        }
+    }
+    (files, bytes, count, counting)
+}
+
+fn folders_card(c: &mut crate::CategoryCard, s: &Before) {
+    let (files, bytes, count, counting) = chosen_folder_totals(s);
+    c.count = format!("{count} chosen").into();
+    if s.folders.is_empty() {
+        c.note = "Add the folders you want to keep.".into();
+    } else if counting {
+        c.note = "Counting files…".into();
+    } else if count > 0 {
+        c.note = format!("{} · {}", format_bytes(bytes), plural(files, "file")).into();
+    }
+    c.warn = s.folder_message.as_str().into();
+}
+
+fn folder_rows(s: &Before) -> Vec<CheckRow> {
+    s.folders
+        .iter()
+        .map(|f| {
+            let info = s.folder_info.get(&f.key());
+            let detail = match info {
+                None => "…".to_string(),
+                Some(None) => "not found".to_string(),
+                Some(Some((n, b))) => format!("{} · {}", format_bytes(*b), plural(*n, "file")),
+            };
+            let exists = !matches!(info, Some(None));
+            CheckRow {
+                id: f.key().into(),
+                label: f.spec.name.as_str().into(),
+                detail: detail.into(),
+                checked: f.checked && exists,
+                enabled: exists,
+            }
+        })
+        .collect()
+}
+
+fn settings_card(c: &mut crate::CategoryCard, s: &Before) {
+    match &s.settings_preview {
+        None => c.busy = true,
+        Some(Err(e)) => c.error = e.as_str().into(),
+        Some(Ok(_)) => {
+            let names = &s.settings_names;
+            c.count = format!("{} found", names.len()).into();
+            let (chips, more) = chips(names, 4);
+            c.chips = chips;
+            c.more = more;
+            let extra = s
+                .profile
+                .tweaks
+                .enable
+                .iter()
+                .filter(|id| {
+                    ngplus_core::tweaks::find(id).is_some_and(|t| !names.contains(&t.name))
+                })
+                .count();
+            c.note = if extra > 0 {
+                format!(
+                    "Turned on again after the reset, plus {} from your profile",
+                    extra
+                )
+            } else {
+                "Turned on again after the reset".to_string()
+            }
+            .into();
+        }
+    }
+}
+
+/// Whether a ticked part can actually be backed up.
+fn part_ok(s: &Before, part: Part) -> bool {
+    match part {
+        Part::Apps => !matches!(s.apps_preview, Some(Err(_))),
+        Part::Saves => s.profile.saves.enabled && !matches!(s.saves_preview, Some(Err(_))),
+        Part::Folders => {
+            let (_, _, count, counting) = chosen_folder_totals(s);
+            count > 0 || counting
+        }
+        Part::Settings => !matches!(s.settings_preview, Some(Err(_))),
+        _ => false,
+    }
+}
+
 fn render(ui: &AppWindow) {
     let state = ui.global::<BeforeState>();
-    let (cards, can_continue, scanning) = with(|s| {
+    let (cards, rows, can_continue, scanning) = with(|s| {
         let mut cards = Vec::new();
         for (i, (part, title)) in CARDS.iter().enumerate() {
             let mut c = card(part.key(), title, part.available(), s.checked[i]);
-            if *part == Part::Apps && part.available() {
-                match &s.apps_preview {
-                    None => c.busy = true,
-                    Some(Ok(p)) => {
-                        let names: Vec<String> = p
-                            .items
-                            .iter()
-                            .filter(|i| i.kind == ngplus_core::job::ItemKind::Add)
-                            .map(|i| i.label.clone())
-                            .collect();
-                        let manual = p.items.len() - names.len();
-                        c.count = format!("{} found", names.len() + manual).into();
-                        let (chips, more) = chips(&names, 4);
-                        c.chips = chips;
-                        c.more = more;
-                        c.note = format!("{} via winget · ", names.len()).into();
-                        c.warn = if manual > 0 {
-                            format!("{manual} need a manual install").into()
-                        } else {
-                            "".into()
-                        };
-                        if manual == 0 {
-                            c.note = format!("{} via winget", names.len()).into();
-                        }
-                    }
-                    Some(Err(e)) => c.error = e.as_str().into(),
+            if part.available() {
+                match part {
+                    Part::Apps => apps_card(&mut c, s),
+                    Part::Saves => saves_card(&mut c, s),
+                    Part::Folders => folders_card(&mut c, s),
+                    Part::Settings => settings_card(&mut c, s),
+                    _ => {}
                 }
-            }
-            if *part == Part::Saves && part.available() {
-                saves_card(&mut c, s);
             }
             cards.push(c);
         }
-        let any = CARDS.iter().enumerate().any(|(i, (part, _))| {
-            part.available()
-                && s.checked[i]
-                && !(*part == Part::Apps && matches!(s.apps_preview, Some(Err(_))))
-                && !(*part == Part::Saves
-                    && (!s.profile.saves.enabled || matches!(s.saves_preview, Some(Err(_)))))
-        });
-        (cards, s.backup.is_some() && any, s.scanning > 0)
+        let any = chosen_parts(s).into_iter().any(|p| part_ok(s, p));
+        (
+            cards,
+            folder_rows(s),
+            s.backup.is_some() && any,
+            s.scanning > 0,
+        )
     });
     state.set_categories(model(cards));
+    state.set_folders(model(rows));
     state.set_can_continue(can_continue);
     state.set_scanning(scanning);
     let total = with(|s| match &s.backup {
@@ -379,7 +752,54 @@ fn chosen_parts(s: &Before) -> Vec<Part> {
         .collect()
 }
 
+/// Ticked folders that exist (or are still being counted).
+fn chosen_folder_specs(s: &Before) -> Vec<FolderSpec> {
+    s.folders
+        .iter()
+        .filter(|f| f.checked && !matches!(s.folder_info.get(&f.key()), Some(None)))
+        .map(|f| f.spec.clone())
+        .collect()
+}
+
 fn make_preview(ui: &AppWindow) {
+    let state = ui.global::<BeforeState>();
+    let (gen_, specs, slot) = with(|s| {
+        s.preview_gen += 1;
+        s.folders_preview = None;
+        let specs = (chosen_parts(s).contains(&Part::Folders) && part_ok(s, Part::Folders))
+            .then(|| chosen_folder_specs(s))
+            .filter(|v| !v.is_empty());
+        (s.preview_gen, specs, s.folders_step.clone())
+    });
+    state.set_preview(model(Vec::new()));
+    state.set_stage(1);
+    let Some(specs) = specs else {
+        show_preview(ui);
+        return;
+    };
+    state.set_preparing(true);
+    // Listing every file of every folder can take a moment.
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut step = FoldersBackup::new(BackupDir::new("."), specs);
+        let preview = step.preview().map_err(|e| e.to_string());
+        put(&slot, step);
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let current = with(|s| {
+                let current = s.preview_gen == gen_;
+                if current {
+                    s.folders_preview = Some(preview);
+                }
+                current
+            });
+            if current {
+                show_preview(&ui);
+            }
+        });
+    });
+}
+
+fn show_preview(ui: &AppWindow) {
     let state = ui.global::<BeforeState>();
     let sections = with(|s| {
         let Some(backup) = s.backup.clone() else {
@@ -387,16 +807,18 @@ fn make_preview(ui: &AppWindow) {
         };
         let parts = chosen_parts(s);
         let mut out = Vec::new();
-        if parts.contains(&Part::Apps)
-            && let Some(p) = &s.apps_preview
-        {
-            out.push(section("Apps", p));
-        }
-        if parts.contains(&Part::Saves)
-            && let Some(p) = &s.saves_preview
-        {
-            out.push(section("Game saves", p));
-        }
+        let mut add = |part: Part, title: &str, p: &PreviewResult| {
+            if parts.contains(&part)
+                && part_ok(s, part)
+                && let Some(p) = p
+            {
+                out.push(section(title, p));
+            }
+        };
+        add(Part::Apps, "Apps", &s.apps_preview);
+        add(Part::Saves, "Game saves", &s.saves_preview);
+        add(Part::Folders, "Folders", &s.folders_preview);
+        add(Part::Settings, "Settings", &s.settings_preview);
         let mut finish = FinishBackup::new(backup, s.profile.clone());
         out.push(section(
             "NewGame+ itself",
@@ -406,7 +828,6 @@ fn make_preview(ui: &AppWindow) {
     });
     state.set_preview(model(sections));
     state.set_preparing(false);
-    state.set_stage(1);
 }
 
 fn run(ui: &AppWindow) {
@@ -416,22 +837,27 @@ fn run(ui: &AppWindow) {
     let Some((steps, log)) = with(|s| {
         let backup = s.backup.clone()?;
         let parts = chosen_parts(s);
+        let wanted = |p: Part| parts.contains(&p) && part_ok(s, p);
         let mut steps: Vec<Box<dyn Step>> = Vec::new();
-        if parts.contains(&Part::Apps) {
-            let mut step = s
-                .apps_step
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .take()?;
+        if wanted(Part::Apps) {
+            let mut step = take(&s.apps_step)?;
             step.set_backup(backup.clone());
             steps.push(Box::new(step));
         }
-        if parts.contains(&Part::Saves) && s.profile.saves.enabled {
-            let mut step = s
-                .saves_step
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .take()?;
+        if wanted(Part::Saves) {
+            let mut step = take(&s.saves_step)?;
+            step.set_backup(backup.clone());
+            steps.push(Box::new(step));
+        }
+        if wanted(Part::Folders)
+            && s.folders_preview.as_ref().is_some_and(|p| p.is_ok())
+            && let Some(mut step) = take(&s.folders_step)
+        {
+            step.set_backup(backup.clone());
+            steps.push(Box::new(step));
+        }
+        if wanted(Part::Settings) {
+            let mut step = take(&s.settings_step)?;
             step.set_backup(backup.clone());
             steps.push(Box::new(step));
         }
@@ -447,6 +873,7 @@ fn run(ui: &AppWindow) {
             let _ = log.add_file(&dir.join("backup.log"));
         }
         s.scanned = false;
+        s.folder_info.clear();
         Some((steps, log))
     }) else {
         return;
@@ -460,4 +887,52 @@ fn run(ui: &AppWindow) {
         );
         refresh_home(ui);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state() -> Before {
+        Before {
+            drives: Vec::new(),
+            backup: None,
+            profile: Profile::built_in_default(),
+            checked: [true; 4],
+            apps_step: Arc::new(Mutex::new(None)),
+            apps_preview: None,
+            saves_step: Arc::new(Mutex::new(None)),
+            saves_preview: None,
+            saves_info: None,
+            settings_step: Arc::new(Mutex::new(None)),
+            settings_preview: None,
+            settings_names: Vec::new(),
+            folders: Vec::new(),
+            folder_info: HashMap::new(),
+            folder_message: String::new(),
+            folders_step: Arc::new(Mutex::new(None)),
+            folders_preview: None,
+            preview_gen: 0,
+            scanning: 0,
+            scanned: false,
+        }
+    }
+
+    #[test]
+    fn folders_that_hold_the_backup_are_refused() {
+        let s = state();
+        let backup = BackupDir::new(r"E:\NewGamePlus");
+        let problem = |p: &str| folder_problem(Path::new(p), Some(&backup), &s);
+        assert!(problem(r"E:\").is_some(), "whole drive");
+        assert!(
+            problem(r"E:\NewGamePlus\folders").is_some(),
+            "inside the backup"
+        );
+        assert!(problem(r"E:\NewGamePlus").is_some(), "the backup itself");
+        assert!(problem(r"E:\Projects").is_none());
+        assert!(
+            problem(r"E:\NewGamePlusOld").is_none(),
+            "only a similar name"
+        );
+    }
 }

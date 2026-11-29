@@ -1,0 +1,157 @@
+# Windows settings NewGame+ can carry over to the fresh install and undo.
+#
+# Each tweak sets one or more registry values. `on` is the value that turns
+# the tweak on; `off` is the Windows default. When `off` is missing, turning
+# the tweak off removes the value. Before applying, NewGame+ saves whatever
+# was there, and Undo puts exactly that back.
+#
+# Rules (see PLAN.md 5.5):
+# - Every entry is checked before it is added. `verified` says how: a link to
+#   Microsoft's documentation for policies, or the Settings page the value
+#   mirrors plus the Windows build it was read on.
+# - `min_build` / `max_build` limit a tweak to the Windows builds it works on.
+# - Nothing from the "Never do" list: no Windows Update, Defender, UAC, page
+#   file or security mitigation changes, ever.
+#
+# Restart: "none", "explorer" (sign out or restart Explorer to see it) or
+# "reboot".
+
+# --- Appearance ------------------------------------------------------------
+
+[[tweak]]
+id = "dark_mode"
+name = "Dark mode"
+description = "Dark colors for Windows and apps."
+category = "appearance"
+restart = "explorer"
+min_build = 22000
+verified = "Mirrors Settings > Personalization > Colors > Choose your mode. Read on build 26300."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+name = "AppsUseLightTheme"
+on = 0
+off = 1
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+name = "SystemUsesLightTheme"
+on = 0
+off = 1
+
+# --- File Explorer ---------------------------------------------------------
+
+[[tweak]]
+id = "show_file_extensions"
+name = "Show file extensions"
+description = "Show .exe, .pdf and other extensions in File Explorer, so files can't pretend to be something else."
+category = "explorer"
+restart = "explorer"
+min_build = 22000
+verified = "Mirrors Settings > System > For developers > File Explorer > Show file extensions. Read on build 26300."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+name = "HideFileExt"
+on = 0
+off = 1
+
+[[tweak]]
+id = "show_hidden_files"
+name = "Show hidden files"
+description = "Show hidden files and folders in File Explorer (system files stay hidden)."
+category = "explorer"
+restart = "explorer"
+min_build = 22000
+verified = "Mirrors Settings > System > For developers > File Explorer > Show hidden and system files. Read on build 26300."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+name = "Hidden"
+on = 1
+off = 2
+
+[[tweak]]
+id = "explorer_opens_this_pc"
+name = "File Explorer opens This PC"
+description = "Open File Explorer on This PC (your drives) instead of Home."
+category = "explorer"
+restart = "none"
+min_build = 22000
+verified = "Mirrors File Explorer > Options > General > Open File Explorer to. Read on build 26300."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+name = "LaunchTo"
+on = 1
+
+[[tweak]]
+id = "classic_context_menu"
+name = "Classic right-click menu"
+description = "Show the full right-click menu right away, without \"Show more options\"."
+category = "explorer"
+restart = "explorer"
+min_build = 22000
+verified = "Well-known per-user COM override for the Windows 11 menu (an empty InprocServer32 default value); the key was read on build 26300. Undo removes it again."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32'
+name = ""
+on = ""
+
+# --- Taskbar ---------------------------------------------------------------
+
+[[tweak]]
+id = "taskbar_left"
+name = "Taskbar on the left"
+description = "Line up taskbar icons on the left, like older Windows."
+category = "taskbar"
+restart = "none"
+min_build = 22000
+verified = "Mirrors Settings > Personalization > Taskbar > Taskbar behaviors > Taskbar alignment. Read on build 26300."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+name = "TaskbarAl"
+on = 0
+off = 1
+
+[[tweak]]
+id = "hide_task_view_button"
+name = "Hide the Task view button"
+description = "Remove the Task view button from the taskbar (Win+Tab still works)."
+category = "taskbar"
+restart = "none"
+min_build = 22000
+verified = "Mirrors Settings > Personalization > Taskbar > Taskbar items > Task view. Read on build 26300."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+name = "ShowTaskViewButton"
+on = 0
+off = 1
+
+# --- Search ----------------------------------------------------------------
+
+[[tweak]]
+id = "no_search_box_suggestions"
+name = "No search box suggestions"
+description = "Policy that stops recent searches and suggestions in the search box. On most Windows 11 builds it also removes web results from Start search."
+category = "search"
+restart = "explorer"
+min_build = 22000
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-admx-windowsexplorer#disablesearchboxsuggestions (user policy, Windows 11 21H2 and later)"
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Policies\Microsoft\Windows\Explorer'
+name = "DisableSearchBoxSuggestions"
+on = 1

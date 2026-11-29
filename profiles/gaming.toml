@@ -24,7 +24,7 @@ path = "%USERPROFILE%\\Videos"
 exclude = []
 
 [tweaks]
-enable = ["dark_mode", "show_file_extensions", "taskbar_end_task"]
+enable = ["dark_mode", "show_file_extensions", "show_hidden_files"]
 
 [optimize]
 preset = "recommended"

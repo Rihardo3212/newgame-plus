@@ -5,12 +5,14 @@ use std::sync::{Arc, Mutex};
 
 use ngplus_core::apps::SavedApps;
 use ngplus_core::backup_dir::{BackupDir, FoundBackup, Manifest, ago, find_backups, plural};
+use ngplus_core::folders::{Conflict, SavedFolder};
 use ngplus_core::job::{JobLog, Step};
 use ngplus_core::paths::format_bytes;
 use ngplus_core::plan::{self, Part, RestoreOptions};
 use ngplus_core::profile::Profile;
 use ngplus_core::saves::SavesRestore;
 use ngplus_core::settings::Settings;
+use ngplus_core::tweaks::SettingsRestore;
 use slint::{ComponentHandle, SharedString};
 
 use super::util::{card, model, section, strings};
@@ -36,6 +38,9 @@ struct After {
     profile: Profile,
     steps: Arc<Mutex<Vec<Box<dyn Step>>>>,
     searching: bool,
+    folders: Vec<SavedFolder>,
+    folder_checked: Vec<bool>,
+    keep_both: bool,
 }
 
 thread_local! {
@@ -48,6 +53,9 @@ thread_local! {
         profile: Profile::built_in_default(),
         steps: Arc::new(Mutex::new(Vec::new())),
         searching: false,
+        folders: Vec::new(),
+        folder_checked: Vec::new(),
+        keep_both: false,
     });
 }
 
@@ -120,6 +128,29 @@ pub fn init(ui: &AppWindow) {
     });
 
     let weak = ui.as_weak();
+    state.on_toggle_folder(move |i| {
+        if let Some(ui) = weak.upgrade() {
+            with(|s| {
+                if let Some(c) = s.folder_checked.get_mut(i as usize) {
+                    *c = !*c;
+                }
+            });
+            render(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
+    state.on_toggle_keep_both(move || {
+        if let Some(ui) = weak.upgrade() {
+            with(|s| s.keep_both = !s.keep_both);
+            render(&ui);
+        }
+    });
+
+    let storage = ngplus_core::reset_guide::links().storage_settings;
+    state.on_open_storage(move || super::open_url(&storage));
+
+    let weak = ui.as_weak();
     state.on_make_preview(move || {
         if let Some(ui) = weak.upgrade() {
             make_preview(&ui);
@@ -147,6 +178,12 @@ pub fn on_enter(ui: &AppWindow) {
         return;
     }
     with(|s| s.profile = Settings::load().load_profile());
+    ui.global::<AfterState>().set_windows_old(
+        ngplus_core::reset_guide::windows_old()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
+            .into(),
+    );
     search(ui);
 }
 
@@ -280,13 +317,17 @@ fn pick(ui: &AppWindow, index: usize) {
         };
         s.saved = Some(saved);
         s.selected = Some(index);
+        s.folders = ngplus_core::folders::read_saved(&found.dir)
+            .map(|f| f.folders)
+            .unwrap_or_default();
+        s.folder_checked = vec![true; s.folders.len()];
     });
     render(ui);
 }
 
 fn render(ui: &AppWindow) {
     let state = ui.global::<AfterState>();
-    let (cards, apps) = with(|s| {
+    let (cards, apps, folders, keep_both) = with(|s| {
         let mut cards = Vec::new();
         for (i, (part, title)) in CARDS.iter().enumerate() {
             let mut c = card(part.key(), title, part.available(), s.checked[i]);
@@ -334,6 +375,14 @@ fn render(ui: &AppWindow) {
                     c.checked = false;
                 }
             }
+            if let Some(found) = s.selected.and_then(|i| s.backups.get(i)) {
+                if *part == Part::Folders {
+                    folders_card(&mut c, s);
+                }
+                if *part == Part::Settings {
+                    settings_card(&mut c, s, found);
+                }
+            }
             cards.push(c);
         }
         let apps: Vec<CheckRow> = match &s.saved {
@@ -351,10 +400,61 @@ fn render(ui: &AppWindow) {
                 .collect(),
             _ => Vec::new(),
         };
-        (cards, apps)
+        let folders: Vec<CheckRow> = s
+            .folders
+            .iter()
+            .zip(&s.folder_checked)
+            .map(|(f, checked)| CheckRow {
+                id: f.name.as_str().into(),
+                label: f.name.as_str().into(),
+                detail: format!("{} · {}", format_bytes(f.bytes), plural(f.files, "file")).into(),
+                checked: *checked,
+                enabled: true,
+            })
+            .collect();
+        (cards, apps, folders, s.keep_both)
     });
     state.set_categories(model(cards));
     state.set_apps(model(apps));
+    state.set_folders(model(folders));
+    state.set_keep_both(keep_both);
+}
+
+fn folders_card(c: &mut crate::CategoryCard, s: &After) {
+    if s.folders.is_empty() {
+        c.error = "This backup has no folders.".into();
+        c.checked = false;
+        return;
+    }
+    let chosen: Vec<&SavedFolder> = s
+        .folders
+        .iter()
+        .zip(&s.folder_checked)
+        .filter(|(_, c)| **c)
+        .map(|(f, _)| f)
+        .collect();
+    c.count = format!("{} of {}", chosen.len(), s.folders.len()).into();
+    let bytes: u64 = chosen.iter().map(|f| f.bytes).sum();
+    let what = if s.keep_both {
+        "files already there and different are kept, renamed"
+    } else {
+        "files already there are left alone"
+    };
+    c.note = format!("{} · put back where they were; {what}", format_bytes(bytes)).into();
+}
+
+fn settings_card(c: &mut crate::CategoryCard, s: &After, found: &FoundBackup) {
+    let mut ids = SettingsRestore::wanted_ids(&found.dir, &s.profile.tweaks.enable);
+    ids.iter_mut().for_each(|id| *id = id.to_lowercase());
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        c.error = "No settings to apply from this backup or your profile.".into();
+        c.checked = false;
+        return;
+    }
+    c.count = plural(ids.len(), "setting").into();
+    c.note = "Only the ones not on yet are changed. Each one can be undone.".into();
 }
 
 fn options(s: &After) -> Option<RestoreOptions> {
@@ -366,6 +466,7 @@ fn options(s: &After) -> Option<RestoreOptions> {
         .map(|(_, (part, _))| *part)
         .filter(|p| *p != Part::Apps || matches!(s.saved, Some(Ok(_))))
         .filter(|p| *p != Part::Saves || SavesRestore::has_saves(&found.dir))
+        .filter(|p| *p != Part::Folders || s.folder_checked.iter().any(|c| *c))
         .collect();
     let skip_apps = match &s.saved {
         Some(Ok(saved)) => saved
@@ -377,12 +478,21 @@ fn options(s: &After) -> Option<RestoreOptions> {
             .collect(),
         _ => Vec::new(),
     };
-    Some(RestoreOptions {
-        backup: found.dir.clone(),
-        profile: s.profile.clone(),
-        parts,
-        skip_apps,
-    })
+    let mut opts = RestoreOptions::new(found.dir.clone(), s.profile.clone(), parts);
+    opts.skip_apps = skip_apps;
+    opts.skip_folders = s
+        .folders
+        .iter()
+        .zip(&s.folder_checked)
+        .filter(|(_, c)| !**c)
+        .map(|(f, _)| f.name.clone())
+        .collect();
+    opts.conflict = if s.keep_both {
+        Conflict::KeepBoth
+    } else {
+        Conflict::Skip
+    };
+    Some(opts)
 }
 
 fn make_preview(ui: &AppWindow) {

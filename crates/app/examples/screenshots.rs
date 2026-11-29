@@ -14,12 +14,15 @@ use slint::ComponentHandle;
 
 slint::include_modules!();
 
-const SCREENS: [(Screen, &str); 5] = [
-    (Screen::Home, "home"),
-    (Screen::BeforeReset, "before-reset"),
-    (Screen::AfterReset, "after-reset"),
-    (Screen::Debloat, "debloat-optimize"),
-    (Screen::Health, "pc-health"),
+/// (screen, file name, stage of the Before or After screen)
+const SCREENS: [(Screen, &str, i32); 7] = [
+    (Screen::Home, "home", 0),
+    (Screen::BeforeReset, "before-reset", 0),
+    (Screen::BeforeReset, "ready-to-reset", 3),
+    (Screen::AfterReset, "after-reset", 0),
+    (Screen::AfterReset, "after-reset-choose", 1),
+    (Screen::Debloat, "debloat-optimize", 0),
+    (Screen::Health, "pc-health", 0),
 ];
 
 fn main() -> anyhow::Result<()> {
@@ -46,7 +49,7 @@ fn main() -> anyhow::Result<()> {
             let Some(ui) = weak.upgrade() else { return };
             // Each tick: save the screen shown on the previous tick, then show the next one.
             if index > 0 {
-                let (_, name) = SCREENS[index - 1];
+                let (_, name, _) = SCREENS[index - 1];
                 let path = out_dir.join(format!("{name}.png"));
                 match ui.window().take_snapshot() {
                     Ok(buffer) => {
@@ -66,7 +69,15 @@ fn main() -> anyhow::Result<()> {
                 let _ = slint::quit_event_loop();
                 return;
             }
-            ui.set_current_screen(SCREENS[index].0);
+            let (screen, _, stage) = SCREENS[index];
+            // Switch away first, so the screen is rebuilt for the new stage.
+            ui.set_current_screen(Screen::Home);
+            let stage_of = |s: Screen| if screen == s { stage } else { 0 };
+            ui.global::<BeforeState>()
+                .set_stage(stage_of(Screen::BeforeReset));
+            ui.global::<AfterState>()
+                .set_stage(stage_of(Screen::AfterReset));
+            ui.set_current_screen(screen);
             index += 1;
         },
     );
@@ -113,14 +124,39 @@ fn fill_demo(ui: &AppWindow) {
     saves.chips = s(&["Elden Ring", "Hades II", "Celeste"]);
     saves.more = "+9".into();
     saves.note = "3.4 GB · found by Ludusavi".into();
-    before.set_categories(m(vec![
-        apps,
-        saves,
-        card("folders", "Folders", false),
-        card("settings", "Settings", false),
+    let mut folders = card("folders", "Folders", true);
+    folders.count = "3 chosen".into();
+    folders.note = "18.2 GB · 9412 files".into();
+    let mut settings = card("settings", "Settings", true);
+    settings.count = "4 found".into();
+    settings.chips = s(&["Dark mode", "File extensions"]);
+    settings.more = "+2".into();
+    settings.note = "Turned on again after the reset, plus 1 from your profile".into();
+    before.set_categories(m(vec![apps, saves, folders, settings]));
+    let row = |label: &str, detail: &str| CheckRow {
+        id: label.into(),
+        label: label.into(),
+        detail: detail.into(),
+        checked: true,
+        enabled: true,
+    };
+    before.set_folders(m(vec![
+        row("Documents", "4.1 GB · 3210 files"),
+        row("Pictures", "12.6 GB · 5980 files"),
+        row("Projects", "1.5 GB · 222 files"),
     ]));
     before.set_total(r"Everything goes to E:\NewGamePlus".into());
     before.set_can_continue(true);
+
+    let ready = ui.global::<ReadyState>();
+    ready.set_summary(
+        r"34 apps, 12 games, 3 folders, 4 settings (21.6 GB), saved to E:\NewGamePlus.".into(),
+    );
+    ready.set_backup_drive("E:".into());
+    ready.set_exe_path(r"E:\NewGamePlus\ngplus.exe".into());
+    ready.set_iso_path(r"E:\ISO\Win11_24H2_English_x64.iso".into());
+    ready.set_iso_detail("5.4 GB".into());
+    ready.set_disk("C: · Example NVMe SSD · 954 GB".into());
 
     let after = ui.global::<AfterState>();
     after.set_backups(m(vec![BackupRow {
@@ -130,4 +166,45 @@ fn fill_demo(ui: &AppWindow) {
         pc: "GAMING-PC · Windows 11 24H2".into(),
     }]));
     after.set_backup_index(0);
+    after.set_source(r"From E:\NewGamePlus · backed up 2 days ago".into());
+    let after_card = |key: &str, title: &str, count: &str, note: &str| {
+        let mut c = card(key, title, true);
+        c.count = count.into();
+        c.note = note.into();
+        c
+    };
+    after.set_categories(m(vec![
+        after_card("restore_point", "Create a restore point", "", ""),
+        after_card(
+            "apps",
+            "Reinstall apps",
+            "32 of 34",
+            "Untick apps on the right to skip them.",
+        ),
+        after_card(
+            "saves",
+            "Restore game saves",
+            "12 games",
+            "3.4 GB · put back where each game expects them, by Ludusavi",
+        ),
+        after_card(
+            "folders",
+            "Restore folders",
+            "3 of 3",
+            "18.2 GB · put back where they were; files already there are left alone",
+        ),
+        after_card(
+            "settings",
+            "Apply settings",
+            "5 settings",
+            "Only the ones not on yet are changed. Each one can be undone.",
+        ),
+    ]));
+    after.set_folders(m(vec![
+        row("Documents", "4.1 GB · 3210 files"),
+        row("Pictures", "12.6 GB · 5980 files"),
+        row("Projects", "1.5 GB · 222 files"),
+    ]));
+    let apps = ["Steam", "Discord", "Firefox", "7-Zip", "VLC media player"];
+    after.set_apps(m(apps.iter().map(|a| row(a, "")).collect()));
 }

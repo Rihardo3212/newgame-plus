@@ -8,8 +8,9 @@ import { PlaceholderScreen } from "placeholder.slint";
 import { AppState, JobState } from "state.slint";
 import { BeforeScreen, BeforeState } from "before.slint";
 import { AfterScreen, AfterState } from "after.slint";
+import { ReadyState } from "ready.slint";
 
-export { Screen, AppState, JobState, BeforeState, AfterState }
+export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState }
 
 export component AppWindow inherits Window {
     in-out property <Screen> current-screen: Screen.home;
