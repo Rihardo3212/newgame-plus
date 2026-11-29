@@ -114,6 +114,10 @@ pub enum Command {
         /// shader_amd, shader_intel. Or "all".
         #[arg(long, value_delimiter = ',')]
         clean: Vec<String>,
+        /// Turn off everything new that PC Health can fix (startup entries,
+        /// services to Manual, scheduled tasks), like the Disable buttons.
+        #[arg(long)]
+        fix_all: bool,
         /// Put back every change PC Health made.
         #[arg(long)]
         undo_all: bool,
@@ -313,11 +317,20 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
         Command::Health {
             snapshot,
             clean,
+            fix_all,
             undo_all,
             preview,
             yes,
         } => {
             let mut steps: Vec<Box<dyn Step>> = Vec::new();
+            if fix_all {
+                let fixes = health::report()?.drift.fixes();
+                if fixes.is_empty() {
+                    println!("Nothing new to turn off.");
+                } else {
+                    steps.push(Box::new(health::HealthFixStep::new(fixes)?));
+                }
+            }
             if undo_all {
                 steps.push(Box::new(health::HealthUndoStep::new(None)?));
             }

@@ -114,6 +114,7 @@ ngplus optimize --undo-all             # optimizations back, removed apps reinst
 ngplus drivers                         # your hardware and the driver pages to open
 ngplus health                          # what's new since the last snapshot (read-only)
 ngplus health --snapshot               # remember how the PC is now
+ngplus health --fix-all --preview      # turn off new startup apps, services and tasks
 ngplus health --clean all --preview    # temp files and shader caches
 ngplus health --undo-all               # put back what PC Health turned off
 ngplus profile list                    # profiles; also: use <name>, import <file>, export <file>

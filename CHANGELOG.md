@@ -7,6 +7,11 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+### Added
+- `ngplus health --fix-all` turns off everything new that PC Health can fix
+  (startup entries, services to Manual, scheduled tasks), like clicking each
+  Disable button. Undo with `ngplus health --undo-all`.
+
 ## [0.8.1] - 2026-11-30
 
 ### Fixed

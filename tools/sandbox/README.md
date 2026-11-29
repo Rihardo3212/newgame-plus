@@ -124,6 +124,7 @@ here.
    - `Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'` has no ExampleRun,
    - `sc.exe qc ExampleSvc` shows `DEMAND_START`,
    - `schtasks /Query /TN ExampleTask` shows `Disabled`.
+   `ngplus health --fix-all` does all three from the command line.
 4. **Undo all** in the History card puts all three back exactly
    (`AUTO_START`, `Ready`, and the Run value with its original text).
 5. **Cleanup**: the sizes match what's in `%TEMP%` (files older than a day)

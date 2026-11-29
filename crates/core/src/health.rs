@@ -391,6 +391,33 @@ impl Drift {
     }
 }
 
+impl Drift {
+    /// Every one-click fix PC Health offers for these items: registry
+    /// startup entries, services that aren't protected, and tasks. Startup
+    /// folder shortcuts and programs have none (they are only opened).
+    pub fn fixes(&self) -> Vec<Fix> {
+        let startup =
+            self.startup
+                .iter()
+                .filter(|s| s.can_disable())
+                .map(|s| Fix::DisableStartup {
+                    location: s.location.clone(),
+                    name: s.name.clone(),
+                });
+        let services = self
+            .services
+            .iter()
+            .filter(|s| !data().is_protected_service(&s.name))
+            .map(|s| Fix::ServiceManual {
+                name: s.name.clone(),
+            });
+        let tasks = self.tasks.iter().map(|t| Fix::DisableTask {
+            path: t.path.clone(),
+        });
+        startup.chain(services).chain(tasks).collect()
+    }
+}
+
 pub fn drift(base: &Snapshot, now: &Snapshot) -> Drift {
     let startup: BTreeSet<String> = base.startup.iter().map(StartupItem::key).collect();
     let services: BTreeSet<String> = base
@@ -1524,6 +1551,51 @@ mod tests {
         assert_eq!(
             oldest(dir.path()).unwrap().taken,
             "2026-11-01T10:00:00+00:00"
+        );
+    }
+
+    #[test]
+    fn drift_fixes_skip_shortcuts_and_protected_services() {
+        let svc = |name: &str| ServiceInfo {
+            name: name.into(),
+            display: name.into(),
+            start: "Auto".into(),
+            running: true,
+        };
+        let d = Drift {
+            startup: vec![
+                StartupItem {
+                    location: "HKCU Run".into(),
+                    name: "ExampleRun".into(),
+                    command: "notepad.exe".into(),
+                },
+                StartupItem {
+                    location: "Startup folder".into(),
+                    name: "Example.lnk".into(),
+                    command: r"C:\Startup\Example.lnk".into(),
+                },
+            ],
+            services: vec![svc("ExampleSvc"), svc("wuauserv")],
+            tasks: vec![TaskInfo {
+                path: r"\ExampleTask".into(),
+                state: "Ready".into(),
+            }],
+            programs: vec![],
+        };
+        assert_eq!(
+            d.fixes(),
+            vec![
+                Fix::DisableStartup {
+                    location: "HKCU Run".into(),
+                    name: "ExampleRun".into()
+                },
+                Fix::ServiceManual {
+                    name: "ExampleSvc".into()
+                },
+                Fix::DisableTask {
+                    path: r"\ExampleTask".into()
+                },
+            ]
         );
     }
 
