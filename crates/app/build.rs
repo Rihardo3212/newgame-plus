@@ -9,8 +9,10 @@ fn main() {
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=ngplus.manifest");
+        println!("cargo:rerun-if-changed=../../assets/ngplus.ico");
         let mut res = winresource::WindowsResource::new();
         res.set_manifest_file("ngplus.manifest")
+            .set_icon("../../assets/ngplus.ico")
             .set("ProductName", "NewGame+")
             .set("FileDescription", "NewGame+")
             .set("OriginalFilename", "ngplus.exe")

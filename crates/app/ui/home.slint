@@ -128,7 +128,8 @@ component UpdateBanner inherits Rectangle {
 
             Text {
                 vertical-alignment: center;
-                text: AppState.update-busy ? "" : @tr("· you have {}", AppState.version);
+                text: AppState.update-busy ? "" : AppState.update-status != "" ? "· " + AppState.update-status : @tr("· you have {}", AppState.version);
+                wrap: word-wrap;
                 color: Theme.text-muted;
             }
         }

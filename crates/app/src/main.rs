@@ -22,7 +22,7 @@ fn main() -> std::process::ExitCode {
             console::attach();
             cli::run(command)
         }
-        None => gui::run(),
+        None => gui::run(args.open.as_deref()),
     };
     match result {
         Ok(code) => code,

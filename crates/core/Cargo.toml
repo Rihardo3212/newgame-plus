@@ -18,6 +18,9 @@ chrono.workspace = true
 walkdir.workspace = true
 globset.workspace = true
 semver.workspace = true
+ureq = "3"
+sha2 = "0.10"
+self-replace = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true

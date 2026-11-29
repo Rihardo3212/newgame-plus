@@ -10,6 +10,7 @@ mod drivers;
 mod health;
 mod jobrun;
 mod ready;
+mod settings;
 mod util;
 
 use std::process::ExitCode;
@@ -20,7 +21,7 @@ use slint::ComponentHandle;
 
 use crate::{AppState, AppWindow, Screen};
 
-pub fn run() -> anyhow::Result<ExitCode> {
+pub fn run(open: Option<&str>) -> anyhow::Result<ExitCode> {
     let ui = AppWindow::new()?;
     let app = ui.global::<AppState>();
     app.set_version(format!("v{}", ngplus_core::VERSION).into());
@@ -34,6 +35,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
     debloat::init(&ui);
     drivers::init(&ui);
     health::init(&ui);
+    settings::init(&ui);
     refresh_home(&ui);
 
     let weak = ui.as_weak();
@@ -47,8 +49,15 @@ pub fn run() -> anyhow::Result<ExitCode> {
             Screen::Debloat => debloat::on_enter(&ui),
             Screen::Drivers => drivers::on_enter(&ui),
             Screen::Health => health::on_enter(&ui),
+            Screen::Settings => settings::on_enter(&ui),
         }
     });
+
+    if let Some(screen) = open.and_then(settings::screen_from_key) {
+        ui.set_current_screen(screen);
+    }
+    // Never blocks: runs on a worker thread and stays quiet when offline.
+    settings::check_at_startup(&ui);
 
     ui.run()?;
     tracing::info!("exiting");

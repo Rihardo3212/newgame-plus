@@ -27,6 +27,7 @@ pub mod saves;
 pub mod settings;
 pub mod system;
 pub mod tweaks;
+pub mod update;
 
 pub use error::{Error, Result};
 

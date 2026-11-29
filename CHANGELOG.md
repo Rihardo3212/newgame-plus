@@ -7,6 +7,28 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
+### Added
+- **Updates from inside the app.** At startup (at most once a day, on a
+  worker thread, silent when offline) NewGame+ asks GitHub for a newer
+  release. A banner on Home offers it; **What's new** shows the notes.
+  **Update** downloads `ngplus.exe` and its `.sha256`, checks the checksum,
+  replaces the exe and restarts on the same screen. If anything fails, the
+  current exe is left alone. The button is disabled while a job runs.
+- **Settings and about** screen (click the profile card or *About* in the
+  sidebar): update options (check at startup, include pre-releases, Check
+  now), the profiles with **Use**, **Import…** and **Export…**, links to the
+  source, releases, issues and log files, and credits for Slint, Ludusavi,
+  winget, the Inter and Space Grotesk fonts and Rust.
+- App icon in the exe, the taskbar and Explorer.
+- Command line: `ngplus update [--check]` and
+  `ngplus profile list|use|import|export`.
+
+### Changed
+- Importing a profile never overwrites one with the same name; the copy
+  gets a number.
+
 ## [0.7.0] - 2026-11-29
 
 ### Added
@@ -178,7 +200,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.4.0...v0.5.0

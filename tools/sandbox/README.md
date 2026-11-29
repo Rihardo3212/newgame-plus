@@ -128,3 +128,21 @@ here.
    (`AUTO_START`, `Ready`, and the Run value with its original text).
 5. **Cleanup**: the sizes match what's in `%TEMP%` (files older than a day)
    and the shader cache folders. After cleaning, the folders still exist.
+
+### Updater
+
+The update replaces `ngplus.exe`, so copy it out of the read-only mapped
+folder first:
+
+```powershell
+Copy-Item B:\NewGamePlus\ngplus.exe $env:USERPROFILE\Desktop\ngplus.exe
+& $env:USERPROFILE\Desktop\ngplus.exe update --check
+& $env:USERPROFILE\Desktop\ngplus.exe update --reinstall --yes
+```
+
+`--reinstall` downloads the newest release even when it isn't newer, so the
+whole path (download, SHA-256 check, replace) can be tested with the current
+version. Check that `(Get-FileHash ngplus.exe -Algorithm SHA256).Hash`
+matches the release's `ngplus.exe.sha256` afterwards. With the network off
+(`Disable-NetAdapter *` in the sandbox), the app must still start normally
+and `update --check` must fail with a clear message.

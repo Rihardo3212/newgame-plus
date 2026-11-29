@@ -29,6 +29,9 @@ use ngplus_core::tweaks::{self, Preset};
 pub struct Args {
     #[command(subcommand)]
     pub command: Option<Command>,
+    /// Internal: the screen to open (used when restarting after an update).
+    #[arg(long, hide = true)]
+    pub open: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -119,9 +122,38 @@ pub enum Command {
         #[arg(long, short)]
         yes: bool,
     },
+    /// Check for a newer version and install it (SHA-256 checked first).
+    Update {
+        /// Only say whether there is a newer version.
+        #[arg(long)]
+        check: bool,
+        /// Download and install the newest release even if it isn't newer
+        /// (for testing the updater).
+        #[arg(long, hide = true)]
+        reinstall: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// List, pick, import or export profiles.
+    Profile {
+        #[command(subcommand)]
+        action: Option<ProfileAction>,
+    },
     /// Internal: runs an admin job file written by the non-admin app.
     #[command(hide = true)]
     RunElevated { job: PathBuf },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ProfileAction {
+    /// Show the profiles (the active one is marked).
+    List,
+    /// Use this profile from now on (by name).
+    Use { name: String },
+    /// Copy a profile file into NewGame+ (never overwrites one).
+    Import { file: PathBuf },
+    /// Save the active profile to a file to share it.
+    Export { file: PathBuf },
 }
 
 fn parse_preset(name: &str) -> anyhow::Result<Preset> {
@@ -319,11 +351,123 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             print_health(&health::report()?);
             Ok(ExitCode::SUCCESS)
         }
+        Command::Update {
+            check,
+            reinstall,
+            yes,
+        } => run_update(check, reinstall, yes),
+        Command::Profile { action } => run_profile(action.unwrap_or(ProfileAction::List)),
         Command::RunElevated { job } => {
             ngplus_core::elevate::execute_job_file(&job)?;
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+fn run_update(check_only: bool, reinstall: bool, yes: bool) -> anyhow::Result<ExitCode> {
+    use ngplus_core::update;
+    let mut settings = Settings::load();
+    let current = update::current_version();
+    let found = if reinstall {
+        update::fetch_releases()?
+            .into_iter()
+            .filter(|r| !r.draft && r.installable())
+            .filter(|r| settings.wants_prereleases() || !r.prerelease)
+            .max_by_key(|r| r.version())
+    } else {
+        update::check(&mut settings, true)?
+    };
+    let Some(release) = found else {
+        println!("NewGame+ v{current} is the newest version.");
+        return Ok(ExitCode::SUCCESS);
+    };
+    println!("{} is available (you have v{current}).", release.tag_name);
+    if !release.notes().is_empty() {
+        println!(
+            "
+{}
+",
+            release.notes()
+        );
+    }
+    if check_only {
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !yes {
+        print!("Download and install it? [y/N] ");
+        std::io::stdout().flush().ok();
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer).ok();
+        if !answer.trim().eq_ignore_ascii_case("y") {
+            println!("Nothing was changed.");
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
+    let dir = update::download_dir()?;
+    let mut last = 0;
+    let exe = update::download(&release, &dir, |done, total| {
+        let pct = (done * 100).checked_div(total).unwrap_or(0);
+        if pct >= last + 10 {
+            last = pct;
+            println!("   {pct}%");
+        }
+    })
+    .with_context(|| format!("the update failed; get it from {}", update::RELEASES_PAGE))?;
+    println!("Checksum OK.");
+    update::install(&exe)?;
+    println!(
+        "Updated to {}. Start NewGame+ again to use it.",
+        release.tag_name
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_profile(action: ProfileAction) -> anyhow::Result<ExitCode> {
+    use ngplus_core::profile;
+    let mut settings = Settings::load();
+    let active = settings.load_profile();
+    match action {
+        ProfileAction::List => {
+            for entry in profile::list_profiles() {
+                let mark = if entry.profile.name == active.name {
+                    "*"
+                } else {
+                    " "
+                };
+                let place = match &entry.path {
+                    Some(p) => p.display().to_string(),
+                    None => "built in".into(),
+                };
+                println!("{mark} {}  ({place})", entry.profile.name);
+            }
+        }
+        ProfileAction::Use { name } => {
+            let entry = profile::list_profiles()
+                .into_iter()
+                .find(|e| e.profile.name.eq_ignore_ascii_case(&name))
+                .with_context(|| {
+                    format!("no profile called \"{name}\"; see `ngplus profile list`")
+                })?;
+            settings.select_profile(&entry);
+            settings.save()?;
+            println!("Using {}.", entry.profile.name);
+        }
+        ProfileAction::Import { file } => {
+            let path = profile::import_profile(&file)?;
+            println!(
+                "Imported to {}. Pick it with `ngplus profile use`.",
+                path.display()
+            );
+        }
+        ProfileAction::Export { file } => {
+            if file.exists() {
+                bail!("{} already exists; choose another name", file.display());
+            }
+            profile::export_profile(&active, &file)?;
+            println!("Saved {} to {}.", active.name, file.display());
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn print_health(r: &health::HealthReport) {

@@ -1,0 +1,305 @@
+import { Theme } from "theme.slint";
+import { BusyLine, Card, CardTitle, Check, LinkButton, MutedText, Notice, PageHeader, PrimaryButton, SecondaryButton } from "components.slint";
+
+export struct ProfileRow {
+    name: string,
+    // "Built in" or the file's folder
+    place: string,
+    active: bool,
+}
+
+export struct CreditRow {
+    name: string,
+    what: string,
+    url: string,
+}
+
+export global SettingsState {
+    in-out property <bool> auto-check: true;
+    in-out property <bool> prereleases;
+    in-out property <bool> checking;
+    in-out property <string> update-status;
+    // Notes of the newer release, when there is one.
+    in-out property <string> notes-title;
+    in-out property <string> notes;
+    in-out property <[ProfileRow]> profiles;
+    in-out property <string> profile-status;
+    in-out property <[CreditRow]> credits;
+    callback set-auto-check(bool);
+    callback set-prereleases(bool);
+    callback check-now();
+    callback choose-profile(int);
+    callback import-profile();
+    callback export-profile();
+    callback open(string);
+    callback open-logs();
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        alignment: center;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-small;
+            wrap: word-wrap;
+        }
+    }
+
+    @children
+}
+
+export component SettingsScreen inherits VerticalLayout {
+    in property <string> version;
+    padding-top: 40px;
+    padding-bottom: 32px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: 24px;
+
+    PageHeader {
+        eyebrow: @tr("SETTINGS");
+        title: @tr("Settings and about");
+        subtitle: @tr("Updates, profiles, and the projects NewGame+ is built on.");
+        stages: [];
+        stage: 0;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.card-gap;
+        alignment: stretch;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 200px;
+            spacing: 16px;
+            alignment: start;
+
+            Card {
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 14px;
+                    CardTitle {
+                        text: @tr("Updates");
+                    }
+
+                    Row {
+                        title: @tr("You have NewGame+ {}", root.version);
+                        text: SettingsState.update-status;
+                        VerticalLayout {
+                            alignment: center;
+                            SecondaryButton {
+                                text: @tr("Check now");
+                                enabled: !SettingsState.checking;
+                                clicked => {
+                                    SettingsState.check-now();
+                                }
+                            }
+                        }
+                    }
+
+                    if SettingsState.checking: BusyLine {
+                        text: @tr("Asking GitHub…");
+                    }
+
+                    Check {
+                        text: @tr("Check for updates at startup");
+                        checked: SettingsState.auto-check;
+                        box-size: 18px;
+                        toggled => {
+                            SettingsState.set-auto-check(!SettingsState.auto-check);
+                        }
+                    }
+
+                    Check {
+                        text: @tr("Include test versions (pre-releases)");
+                        checked: SettingsState.prereleases;
+                        box-size: 18px;
+                        toggled => {
+                            SettingsState.set-prereleases(!SettingsState.prereleases);
+                        }
+                    }
+
+                    MutedText {
+                        text: @tr("At most once a day, and never while a job runs. A download is checked against its SHA-256 checksum before the exe is replaced.");
+                        font-size: Theme.font-size-small;
+                    }
+
+                    if SettingsState.notes != "": VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: SettingsState.notes-title;
+                            color: Theme.accent;
+                            font-weight: 600;
+                        }
+
+                        Text {
+                            text: SettingsState.notes;
+                            color: Theme.text;
+                            font-size: Theme.font-size-small;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 12px;
+                    CardTitle {
+                        text: @tr("Profile");
+                    }
+
+                    MutedText {
+                        text: @tr("A profile lists extra apps, folders, settings and the optimize preset. Share one as a .toml file.");
+                        font-size: Theme.font-size-small;
+                    }
+
+                    for p[i] in SettingsState.profiles: Row {
+                        title: p.name;
+                        text: p.place;
+                        VerticalLayout {
+                            alignment: center;
+                            if p.active: Text {
+                                text: @tr("In use");
+                                color: Theme.accent;
+                                font-weight: 600;
+                            }
+                            if !p.active: SecondaryButton {
+                                text: @tr("Use");
+                                accessible-label: @tr("Use {}", p.name);
+                                clicked => {
+                                    SettingsState.choose-profile(i);
+                                }
+                            }
+                        }
+                    }
+
+                    if SettingsState.profile-status != "": Text {
+                        text: SettingsState.profile-status;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-size-small;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        SecondaryButton {
+                            text: @tr("Import…");
+                            accessible-label: @tr("Import a profile");
+                            clicked => {
+                                SettingsState.import-profile();
+                            }
+                        }
+
+                        SecondaryButton {
+                            text: @tr("Export…");
+                            accessible-label: @tr("Export the profile in use");
+                            clicked => {
+                                SettingsState.export-profile();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 200px;
+            spacing: 16px;
+            alignment: start;
+
+            Card {
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 12px;
+                    CardTitle {
+                        text: @tr("About NewGame+");
+                    }
+
+                    Text {
+                        text: @tr("Fresh Windows. Keep your progress. Free and open source under the MIT License.");
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        LinkButton {
+                            text: @tr("Source code");
+                            clicked => {
+                                SettingsState.open("https://github.com/Rihardo3212/newgame-plus");
+                            }
+                        }
+
+                        LinkButton {
+                            text: @tr("Releases");
+                            clicked => {
+                                SettingsState.open("https://github.com/Rihardo3212/newgame-plus/releases");
+                            }
+                        }
+
+                        LinkButton {
+                            text: @tr("Report a problem");
+                            clicked => {
+                                SettingsState.open("https://github.com/Rihardo3212/newgame-plus/issues");
+                            }
+                        }
+
+                        LinkButton {
+                            text: @tr("Log files");
+                            clicked => {
+                                SettingsState.open-logs();
+                            }
+                        }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 12px;
+                    CardTitle {
+                        text: @tr("Built with");
+                    }
+
+                    for c in SettingsState.credits: Row {
+                        title: c.name;
+                        text: c.what;
+                        VerticalLayout {
+                            alignment: center;
+                            LinkButton {
+                                text: @tr("Website");
+                                accessible-label: @tr("{} website", c.name);
+                                clicked => {
+                                    SettingsState.open(c.url);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+    }
+}

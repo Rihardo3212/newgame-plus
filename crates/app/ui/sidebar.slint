@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, IconPaths } from "icons.slint";
 
-export enum Screen { home, before-reset, after-reset, debloat, drivers, health }
+export enum Screen { home, before-reset, after-reset, debloat, drivers, health, settings }
 
 component NavItem inherits Rectangle {
     in property <string> label;
@@ -140,12 +140,19 @@ export component Sidebar inherits Rectangle {
             min-height: 24px;
         }
 
-        // Active profile
+        // Active profile; opens Settings.
         Rectangle {
-            background: Theme.surface;
+            background: profile-touch.has-hover ? Theme.surface-hover : Theme.surface;
             border-radius: Theme.radius-button;
             border-width: 1px;
-            border-color: Theme.border;
+            border-color: root.current == Screen.settings ? Theme.accent-border : Theme.border;
+            accessible-role: button;
+            accessible-label: @tr("Profile: {}", root.profile-name);
+            accessible-action-default => { root.current = Screen.settings; }
+            profile-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.current = Screen.settings; }
+            }
             VerticalLayout {
                 padding: 12px;
                 spacing: 4px;
@@ -163,11 +170,39 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        Text {
-            text: root.version + " · " + @tr("Made with Slint");
-            color: Theme.text-muted;
-            font-size: Theme.font-size-tiny;
-            wrap: word-wrap;
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Text {
+                text: root.version + " ·";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-tiny;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                min-width: about-label.preferred-width;
+                accessible-role: button;
+                accessible-label: @tr("About");
+                accessible-action-default => { root.current = Screen.settings; }
+                about-label := Text {
+                    text: @tr("About");
+                    color: about-touch.has-hover ? Theme.accent : Theme.text-muted;
+                    font-size: Theme.font-size-tiny;
+                    vertical-alignment: center;
+                }
+                about-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.current = Screen.settings; }
+                }
+            }
+
+            Text {
+                text: "· " + @tr("Made with Slint");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-tiny;
+                vertical-alignment: center;
+            }
         }
     }
 }

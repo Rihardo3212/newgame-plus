@@ -15,7 +15,7 @@ use slint::ComponentHandle;
 slint::include_modules!();
 
 /// (screen, file name, stage of the Before or After screen)
-const SCREENS: [(Screen, &str, i32); 8] = [
+const SCREENS: [(Screen, &str, i32); 9] = [
     (Screen::Home, "home", 0),
     (Screen::BeforeReset, "before-reset", 0),
     (Screen::BeforeReset, "ready-to-reset", 3),
@@ -24,6 +24,7 @@ const SCREENS: [(Screen, &str, i32); 8] = [
     (Screen::Debloat, "debloat-optimize", 0),
     (Screen::Drivers, "drivers", 0),
     (Screen::Health, "pc-health", 0),
+    (Screen::Settings, "settings", 0),
 ];
 
 fn main() -> anyhow::Result<()> {
@@ -411,4 +412,47 @@ fn fill_demo(ui: &AppWindow) {
         what: "Example Toolbar won't start with Windows".into(),
         when: "5 days ago".into(),
     }]));
+
+    let settings = ui.global::<SettingsState>();
+    settings.set_prereleases(true);
+    settings.set_update_status("v0.8.1 is available. Update from the banner on Home.".into());
+    settings.set_notes_title("What's new in v0.8.1".into());
+    settings.set_notes("Fixed: PC Health counted disabled tasks as new.".into());
+    let pr = |name: &str, place: &str, active: bool| ProfileRow {
+        name: name.into(),
+        place: place.into(),
+        active,
+    };
+    settings.set_profiles(m(vec![
+        pr("Default", "Built in", true),
+        pr("Gaming", "Built in", false),
+    ]));
+    let cr = |name: &str, what: &str| CreditRow {
+        name: name.into(),
+        what: what.into(),
+        url: SharedString::new(),
+    };
+    settings.set_credits(m(vec![
+        cr("Slint", "The user interface toolkit (royalty-free license)"),
+        cr(
+            "Ludusavi",
+            "Finds and backs up game saves, by mtkennerly (MIT)",
+        ),
+        cr(
+            "Windows Package Manager",
+            "winget, which reinstalls your apps (Microsoft, MIT)",
+        ),
+        cr(
+            "Inter",
+            "Body font by Rasmus Andersson (SIL Open Font License)",
+        ),
+        cr(
+            "Space Grotesk",
+            "Heading font by Florian Karsten (SIL Open Font License)",
+        ),
+        cr(
+            "Rust",
+            "The language, and the open-source crates listed in Cargo.lock",
+        ),
+    ]));
 }

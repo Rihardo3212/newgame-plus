@@ -202,14 +202,37 @@ pub fn user_profiles_dir() -> Result<PathBuf> {
         .map_err(|e| Error::msg(e.to_string()))
 }
 
-/// Copies a profile file into the user's profiles folder and returns the new path.
+/// Copies a profile file into the user's profiles folder and returns the new
+/// path. The file is checked first; an existing profile is never
+/// overwritten (the copy gets a number instead).
 pub fn import_profile(source: &Path) -> Result<PathBuf> {
+    import_profile_into(source, &user_profiles_dir()?)
+}
+
+pub fn import_profile_into(source: &Path, dir: &Path) -> Result<PathBuf> {
     let profile = Profile::load(source)?;
-    let dir = user_profiles_dir()?;
-    let file_name = safe_file_name(&profile.name);
-    let target = dir.join(format!("{file_name}.toml"));
+    crate::error::create_dir_all(dir)?;
+    let base = safe_file_name(&profile.name);
+    let target = (1..1000)
+        .map(|n| {
+            if n == 1 {
+                dir.join(format!("{base}.toml"))
+            } else {
+                dir.join(format!("{base}-{n}.toml"))
+            }
+        })
+        .find(|p| !p.exists())
+        .ok_or_else(|| Error::msg("too many profiles with that name"))?;
     profile.save(&target)?;
     Ok(target)
+}
+
+/// Writes `profile` to `target` (a file the user picked) to share it.
+pub fn export_profile(profile: &Profile, target: &Path) -> Result<()> {
+    if let Some(parent) = target.parent() {
+        crate::error::create_dir_all(parent)?;
+    }
+    profile.save(target)
 }
 
 fn safe_file_name(name: &str) -> String {
@@ -268,5 +291,22 @@ mod tests {
     fn file_names_are_safe() {
         assert_eq!(safe_file_name("My Gaming PC!"), "my-gaming-pc");
         assert_eq!(safe_file_name("***"), "profile");
+    }
+
+    #[test]
+    fn import_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("shared.toml");
+        let p = Profile::from_toml("name = \"My Setup!\"").unwrap();
+        export_profile(&p, &src).unwrap();
+        let store = dir.path().join("profiles");
+        let first = import_profile_into(&src, &store).unwrap();
+        assert!(first.ends_with("my-setup.toml"));
+        let second = import_profile_into(&src, &store).unwrap();
+        assert!(second.ends_with("my-setup-2.toml"));
+        assert_eq!(Profile::load(&first).unwrap().name, "My Setup!");
+        let bad = dir.path().join("bad.toml");
+        std::fs::write(&bad, "name = [").unwrap();
+        assert!(import_profile_into(&bad, &store).is_err());
     }
 }

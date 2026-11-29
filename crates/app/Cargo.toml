@@ -38,5 +38,5 @@ winresource.workspace = true
 workspace = true
 
 [dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 i-slint-backend-testing = "1.19"

@@ -11,8 +11,9 @@ import { ReadyState } from "ready.slint";
 import { DebloatScreen, DebloatState, OptGroup, OptRow } from "debloat.slint";
 import { DriversScreen, DriversState, DriverRow, HwRow } from "drivers.slint";
 import { HealthScreen, HealthState, HealthGroup, HealthRow, CleanRow, HistoryRow } from "health.slint";
+import { SettingsScreen, SettingsState, ProfileRow, CreditRow } from "settings.slint";
 
-export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow, DriversState, DriverRow, HwRow, HealthState, HealthGroup, HealthRow, CleanRow, HistoryRow }
+export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow, DriversState, DriverRow, HwRow, HealthState, HealthGroup, HealthRow, CleanRow, HistoryRow, SettingsState, ProfileRow, CreditRow }
 
 export component AppWindow inherits Window {
     in-out property <Screen> current-screen: Screen.home;
@@ -75,6 +76,10 @@ export component AppWindow inherits Window {
                 if root.current-screen == Screen.drivers: DriversScreen { }
 
                 if root.current-screen == Screen.health: HealthScreen { }
+
+                if root.current-screen == Screen.settings: SettingsScreen {
+                    version: AppState.version;
+                }
             }
         }
     }

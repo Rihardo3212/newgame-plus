@@ -26,7 +26,9 @@ fn sidebar_and_home_cards_navigate() {
         ("Debloat & Optimize", Screen::Debloat),
         ("Drivers", Screen::Drivers),
         ("PC Health", Screen::Health),
+        ("About", Screen::Settings),
         ("Home", Screen::Home),
+        ("Profile: Default", Screen::Settings),
     ];
     for (label, screen) in sidebar {
         press(&ui, label);

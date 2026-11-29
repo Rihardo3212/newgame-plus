@@ -57,6 +57,8 @@ NewGame+ turns it into two steps:
 
 Get the latest pre-release from the [Releases](https://github.com/Rihardo3212/newgame-plus/releases) page.
 It is a single portable `ngplus.exe`: put it on your backup drive and run it from there.
+From v0.8.0 on it updates itself: when a newer version is out, a banner on Home offers it, and the
+download is checked against its SHA-256 checksum before the exe is replaced.
 
 > [!NOTE]
 > The exe is not code-signed, so Windows SmartScreen may show **"Windows protected your PC"** the first time.
@@ -75,7 +77,7 @@ It is a single portable `ngplus.exe`: put it on your backup drive and run it fro
 | 4 | Debloat & Optimize presets, restore point, Undo all | ✅ Done (v0.5.0) |
 | 5 | Hardware detection and driver suggestions | ✅ Done (v0.6.0) |
 | 6 | PC Health snapshots and cleanup | ✅ Done (v0.7.0) |
-| 7 | Polish, in-app updater | ⏳ Next |
+| 7 | Icon, Settings & About, profile import/export, in-app updater | ✅ Done (v0.8.0) |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
 
@@ -92,7 +94,8 @@ The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design
   <img src="docs/screenshots/drivers.png" width="410" alt="Drivers: the detected hardware and the right download pages">
 </p>
 <p align="center">
-  <img src="docs/screenshots/pc-health.png" width="820" alt="PC Health: new startup apps, services, tasks and programs since the snapshot, disk space and cleanup">
+  <img src="docs/screenshots/pc-health.png" width="410" alt="PC Health: new startup apps, services, tasks and programs since the snapshot, disk space and cleanup">
+  <img src="docs/screenshots/settings.png" width="410" alt="Settings and about: updates, profiles and credits">
 </p>
 
 ## Command line
@@ -113,6 +116,9 @@ ngplus health                          # what's new since the last snapshot (rea
 ngplus health --snapshot               # remember how the PC is now
 ngplus health --clean all --preview    # temp files and shader caches
 ngplus health --undo-all               # put back what PC Health turned off
+ngplus profile list                    # profiles; also: use <name>, import <file>, export <file>
+ngplus update --check                  # is there a newer version?
+ngplus update                          # download, check SHA-256, replace the exe
 ```
 
 The backup can't go on the Windows drive, because a reset wipes it.

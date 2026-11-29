@@ -85,6 +85,26 @@ impl Settings {
             .unwrap_or_else(|| semver::Version::parse(crate::VERSION).is_ok_and(|v| v.major == 0))
     }
 
+    /// Makes `entry` the profile in use.
+    pub fn select_profile(&mut self, entry: &crate::profile::ProfileEntry) {
+        match &entry.path {
+            Some(path) => {
+                self.profile_path = Some(path.display().to_string());
+                self.profile_builtin = None;
+            }
+            None => {
+                self.profile_path = None;
+                self.profile_builtin = crate::profile::BUILT_IN
+                    .iter()
+                    .find(|(_, text)| {
+                        crate::profile::Profile::from_toml(text)
+                            .is_ok_and(|p| p.name == entry.profile.name)
+                    })
+                    .map(|(key, _)| key.to_string());
+            }
+        }
+    }
+
     /// The selected profile, falling back to the built-in default.
     pub fn load_profile(&self) -> crate::profile::Profile {
         if let Some(path) = &self.profile_path {
