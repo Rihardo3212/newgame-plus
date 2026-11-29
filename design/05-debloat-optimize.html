@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NewGame+ Debloat and Optimize</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1015}
+a{color:#4ADE80}a:hover{color:#86EFAC}
+</style>
+</head>
+<body>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #0E1015; color: #E8EAF0; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; box-sizing: border-box; padding: 24px 14px; background: #12151B; border-right: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 22px">
+    <div aria-hidden="true" style="width: 34px; height: 34px; border-radius: 9px; background: #4ADE80; color: #062012; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">+</div>
+    <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: -0.01em">NewGame+</div>
+  </div>
+  <a href="01-home.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="02-before-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Before reset</a>
+  <a href="04-after-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></svg>After reset</a>
+  <a href="05-debloat-optimize.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #1E2430; color: #FFFFFF; text-decoration: none; font-weight: 600">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Debloat &amp; Optimize</a>
+  <a href="06-pc-health.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>PC Health</a>
+  <div style="flex-grow: 1; min-height: 24px"></div>
+  <div style="padding: 12px; border-radius: 10px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 12px; color: #A0A8B8">Profile</div>
+    <div style="font-weight: 600">Default</div>
+  </div>
+  <div style="padding: 10px 12px 0; font-size: 12px; color: #A0A8B8">v0.1.0 · About · Made with Slint</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 40px 48px 32px; display: flex; flex-direction: column; gap: 24px">
+  <header style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4ADE80">Debloat &amp; Optimize</div>
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -0.02em">Pick your difficulty</h1>
+    <div style="color: #A0A8B8">Every change is shown first and can be undone.</div>
+  </header>
+
+  <fieldset style="margin: 0; padding: 0; border: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px">
+    <legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Preset</legend>
+    <label style="padding: 18px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; gap: 12px; cursor: pointer">
+      <input type="radio" name="preset" style="width: 18px; height: 18px; margin: 2px 0 0; accent-color: #4ADE80">
+      <span style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">Light</span>
+        <span style="color: #A0A8B8; line-height: 1.5">Ads, tips and Bing search off. Nothing removed.</span>
+      </span>
+    </label>
+    <label style="padding: 18px; border-radius: 14px; background: #17251C; border: 2px solid #4ADE80; display: flex; gap: 12px; cursor: pointer">
+      <input type="radio" name="preset" checked style="width: 18px; height: 18px; margin: 2px 0 0; accent-color: #4ADE80">
+      <span style="display: flex; flex-direction: column; gap: 6px">
+        <span style="display: flex; align-items: center; gap: 8px; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">Recommended <span style="font-family: Inter, sans-serif; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #4ADE80; color: #062012">BEST</span></span>
+        <span style="color: #C3CCD9; line-height: 1.5">Light, plus remove bloat apps, Copilot off and gaming tweaks.</span>
+      </span>
+    </label>
+    <label style="padding: 18px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; gap: 12px; cursor: pointer">
+      <input type="radio" name="preset" style="width: 18px; height: 18px; margin: 2px 0 0; accent-color: #4ADE80">
+      <span style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px">Custom</span>
+        <span style="color: #A0A8B8; line-height: 1.5">Choose every tweak and app yourself.</span>
+      </span>
+    </label>
+  </fieldset>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; align-items: start">
+    <section aria-label="Remove apps" style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; gap: 12px"><div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Remove apps</div><div style="color: #A0A8B8">9</div></div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: center; gap: 10px"><input id="a1" type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #4ADE80"><label for="a1">Microsoft News</label></div>
+        <div style="display: flex; align-items: center; gap: 10px"><input id="a2" type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #4ADE80"><label for="a2">Solitaire Collection</label></div>
+        <div style="display: flex; align-items: center; gap: 10px"><input id="a3" type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #4ADE80"><label for="a3">Clipchamp</label></div>
+        <div style="display: flex; align-items: center; gap: 10px"><input id="a4" type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #4ADE80"><label for="a4">Feedback Hub</label></div>
+        <div style="display: flex; align-items: center; gap: 10px"><input id="a5" type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #4ADE80"><label for="a5">Copilot</label></div>
+        <div style="color: #A0A8B8">+4 more</div>
+      </div>
+      <div style="font-size: 12px; color: #A0A8B8; line-height: 1.5; padding-top: 10px; border-top: 1px solid #232835">Store, App Installer and Windows Security are protected.</div>
+    </section>
+
+    <section aria-label="Privacy and ads" style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; gap: 12px"><div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Privacy &amp; ads</div><div style="color: #A0A8B8">7</div></div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Start menu ads</span><span style="color: #A0A8B8">On → <span style="color: #86EFAC">Off</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Bing in Start search</span><span style="color: #A0A8B8">On → <span style="color: #86EFAC">Off</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Advertising ID</span><span style="color: #A0A8B8">On → <span style="color: #86EFAC">Off</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Tips &amp; suggestions</span><span style="color: #A0A8B8">On → <span style="color: #86EFAC">Off</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Recall</span><span style="color: #A0A8B8">On → <span style="color: #86EFAC">Off</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Telemetry</span><span style="color: #A0A8B8">Optional → <span style="color: #86EFAC">Required</span></span></div>
+        <div style="color: #A0A8B8">+1 more</div>
+      </div>
+    </section>
+
+    <section aria-label="Performance" style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; gap: 12px"><div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Performance</div><div style="color: #A0A8B8">4</div></div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Power plan</span><span style="color: #A0A8B8">Balanced → <span style="color: #86EFAC">High</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span style="display: flex; align-items: center; gap: 6px">GPU scheduling <svg role="img" aria-label="Needs admin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5B94A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span><span style="color: #A0A8B8">Off → <span style="color: #86EFAC">On</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Background apps</span><span style="color: #A0A8B8">All → <span style="color: #86EFAC">Limited</span></span></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px"><span>Startup apps</span><span style="color: #A0A8B8">5 → <span style="color: #86EFAC">2</span></span></div>
+      </div>
+      <div style="font-size: 12px; color: #A0A8B8; line-height: 1.5; padding-top: 10px; border-top: 1px solid #232835">GPU scheduling needs a reboot.</div>
+    </section>
+  </div>
+
+  <div style="flex-grow: 1"></div>
+  <footer style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid #232835">
+    <div style="flex-grow: 1; display: flex; align-items: center; gap: 8px; color: #A0A8B8">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
+      A restore point is created first.</div>
+    <button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 10px; background: transparent; border: 1px solid #2E3546; color: #E8EAF0; font: inherit; font-weight: 600; cursor: pointer">Undo all</button>
+    <button type="button" style="min-height: 44px; padding: 0 22px; border-radius: 10px; background: #4ADE80; color: #062012; border: none; font: inherit; font-weight: 700; cursor: pointer">Apply 20 changes</button>
+  </footer>
+</main>
+</div>
+</body>
+</html>

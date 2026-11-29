@@ -1,0 +1,33 @@
+[package]
+name = "ngplus"
+description = "NewGame+: fresh Windows, keep your progress"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "ngplus"
+path = "src/main.rs"
+
+[dependencies]
+ngplus-core.workspace = true
+anyhow.workspace = true
+slint.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+winresource.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+i-slint-backend-testing = "1.19"

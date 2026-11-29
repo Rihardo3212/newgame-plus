@@ -1,0 +1,44 @@
+name: Profile submission
+description: Share a NewGame+ profile others can use.
+labels: ["profile", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Profiles are TOML files that say which apps, folders and tweaks to use.
+        Please make sure your profile contains **no personal information** (user names, private paths, email addresses).
+        Use environment variables like `%USERPROFILE%` instead of real paths.
+
+  - type: input
+    id: name
+    attributes:
+      label: Profile name
+      placeholder: Streamer setup
+    validations:
+      required: true
+
+  - type: textarea
+    id: who
+    attributes:
+      label: Who is this profile for?
+      placeholder: People who stream games with OBS and want a lean, quiet Windows.
+    validations:
+      required: true
+
+  - type: textarea
+    id: profile
+    attributes:
+      label: Profile
+      description: Paste the contents of your profile `.toml` file.
+      render: toml
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: The profile contains no personal information.
+          required: true
+        - label: I tested this profile on a fresh Windows 11 install or VM.

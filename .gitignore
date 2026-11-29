@@ -1,0 +1,19 @@
+# Build output
+/target/
+
+# Local notes for AI coding assistants (kept out of the repo)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Runtime files
+*.log
+ngplus-settings.toml

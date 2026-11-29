@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NewGame+ After reset</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1015}
+a{color:#4ADE80}a:hover{color:#86EFAC}
+</style>
+</head>
+<body>
+<div style="min-height: 860px; display: flex; flex-wrap: wrap; background: #0E1015; color: #E8EAF0; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; box-sizing: border-box; padding: 24px 14px; background: #12151B; border-right: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 22px">
+    <div aria-hidden="true" style="width: 34px; height: 34px; border-radius: 9px; background: #4ADE80; color: #062012; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">+</div>
+    <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: -0.01em">NewGame+</div>
+  </div>
+  <a href="01-home.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="02-before-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Before reset</a>
+  <a href="04-after-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #1E2430; color: #FFFFFF; text-decoration: none; font-weight: 600">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></svg>After reset</a>
+  <a href="05-debloat-optimize.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Debloat &amp; Optimize</a>
+  <a href="06-pc-health.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>PC Health</a>
+  <div style="flex-grow: 1; min-height: 24px"></div>
+  <div style="padding: 12px; border-radius: 10px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 12px; color: #A0A8B8">Profile</div>
+    <div style="font-weight: 600">Default</div>
+  </div>
+  <div style="padding: 10px 12px 0; font-size: 12px; color: #A0A8B8">v0.1.0 · About · Made with Slint</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 40px 48px 32px; display: flex; flex-direction: column; gap: 24px">
+  <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4ADE80">After reset</div>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -0.02em">Loading your save…</h1>
+      <div style="color: #A0A8B8">From D:\NewGamePlus · backed up 2 days ago</div>
+    </div>
+    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+      <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 32px; color: #4ADE80">38%</div>
+      <div style="color: #A0A8B8; font-size: 13px">About 14 min left</div>
+    </div>
+  </header>
+
+  <div role="progressbar" aria-label="Overall progress" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100" style="height: 10px; border-radius: 999px; background: #1E2430; overflow: hidden">
+    <div style="width: 38%; height: 100%; border-radius: 999px; background: #4ADE80"></div>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+    <section aria-label="Steps" style="flex: 3 1 420px; min-width: 0; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #232835">
+        <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; background: #17251C; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></div>
+        <div style="flex-grow: 1; font-weight: 600">Create restore point</div>
+        <div style="color: #86EFAC; font-size: 13px">Done</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #232835; background: #1A1F29">
+        <div style="display: flex; align-items: center; gap: 14px">
+          <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; border: 2px solid #4ADE80; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><div style="width: 10px; height: 10px; border-radius: 999px; background: #4ADE80"></div></div>
+          <div style="flex-grow: 1; font-weight: 600">Reinstall apps</div>
+          <div style="color: #E8EAF0; font-size: 13px">23 of 38</div>
+        </div>
+        <div style="padding-left: 42px; display: flex; flex-direction: column; gap: 8px">
+          <div style="height: 6px; border-radius: 999px; background: #262C3A; overflow: hidden"><div style="width: 60%; height: 100%; background: #4ADE80"></div></div>
+          <div style="color: #A0A8B8; font-size: 13px">Installing Steam…</div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #232835; color: #A0A8B8">
+        <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; border: 2px solid #2E3546; box-sizing: border-box"></div>
+        <div style="flex-grow: 1">Restore game saves</div>
+        <div style="font-size: 13px">17 games</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #232835; color: #A0A8B8">
+        <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; border: 2px solid #2E3546; box-sizing: border-box"></div>
+        <div style="flex-grow: 1">Restore folders</div>
+        <div style="font-size: 13px">16.9 GB</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #232835; color: #A0A8B8">
+        <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; border: 2px solid #2E3546; box-sizing: border-box"></div>
+        <div style="flex-grow: 1">Apply settings</div>
+        <div style="font-size: 13px">6 tweaks</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #232835; color: #A0A8B8">
+        <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; border: 2px solid #2E3546; box-sizing: border-box"></div>
+        <div style="flex-grow: 1">Debloat &amp; optimize</div>
+        <div style="font-size: 13px">Recommended</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; padding: 16px 20px; color: #A0A8B8">
+        <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; border: 2px solid #2E3546; box-sizing: border-box"></div>
+        <div style="flex-grow: 1">Take health snapshot</div>
+      </div>
+    </section>
+
+    <aside style="flex: 2 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <div style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #3A3220; display: flex; flex-direction: column; gap: 12px">
+        <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Install these yourself</div>
+        <div style="color: #A0A8B8; font-size: 13px; line-height: 1.5">Not available through winget. We'll remind you at the end.</div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>OpenDeck</span><span style="color: #A0A8B8">GitHub</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>AMD Adrenalin</span><span style="color: #A0A8B8">amd.com</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>[APP NAME]</span><span style="color: #A0A8B8">[SOURCE]</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px"><span>[APP NAME]</span><span style="color: #A0A8B8">[SOURCE]</span></div>
+        </div>
+      </div>
+      <div style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 10px">
+        <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 17px">Log</div>
+        <div style="font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; line-height: 1.7; color: #A0A8B8">
+          <div>05:51:02 restore point created</div>
+          <div>05:51:40 Discord.Discord installed</div>
+          <div>05:52:18 Stremio.Stremio installed</div>
+          <div style="color: #E8EAF0">05:52:31 Valve.Steam installing…</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div style="flex-grow: 1"></div>
+  <footer style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid #232835">
+    <div style="flex-grow: 1; color: #A0A8B8">You can keep using the PC. A reboot may be needed at the end.</div>
+    <button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 10px; background: transparent; border: 1px solid #2E3546; color: #E8EAF0; font: inherit; font-weight: 600; cursor: pointer">Pause</button>
+    <button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 10px; background: transparent; border: 1px solid #4A2A2A; color: #FCA5A5; font: inherit; font-weight: 600; cursor: pointer">Cancel</button>
+  </footer>
+</main>
+</div>
+</body>
+</html>

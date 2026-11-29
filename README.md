@@ -1,0 +1,125 @@
+<div align="center">
+
+<img src="assets/logo.svg" width="88" alt="NewGame+ logo">
+
+# NewGame+
+
+**Fresh Windows. Keep your progress.**
+
+A free, open-source Windows 11 tool that makes reinstalling Windows painless:
+back up before you reset, restore everything after, then debloat and keep your PC feeling new.
+
+[![CI](https://github.com/Rihardo3212/newgame-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/Rihardo3212/newgame-plus/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4ADE80.svg)](LICENSE)
+![Platform: Windows 11](https://img.shields.io/badge/platform-Windows%2011-0078D4.svg)
+![Rust](https://img.shields.io/badge/rust-2024%20edition-B7410E.svg)
+
+</div>
+
+> [!IMPORTANT]
+> **NewGame+ is in early development.** The app window and navigation work, but it can't back up or restore anything yet.
+> Follow the [roadmap](#roadmap) or watch the repo for the first release.
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="820" alt="NewGame+ home screen: Before reset, After reset, Debloat & Optimize and PC Health">
+</p>
+
+## What it does
+
+Reinstalling Windows is the best fix for a slow or messy PC, but nobody likes setting everything up again.
+NewGame+ turns it into two steps:
+
+1. **Before reset**: save your apps list, game saves, chosen folders and Windows settings to another drive.
+2. **After reset**: on the fresh Windows, one click reinstalls your apps, restores your saves and settings, then debloats and optimizes.
+
+| | Feature | How |
+|---|---|---|
+| 📦 | **Apps** | Everything [winget](https://learn.microsoft.com/windows/package-manager/) can reinstall, plus a list of apps you need to install by hand |
+| 🎮 | **Game saves** | Save files for 10,000+ games, found and restored by [Ludusavi](https://github.com/mtkennerly/ludusavi) |
+| 📁 | **Folders** | Any folders you pick, with exclude patterns; paths work for any username |
+| ⚙️ | **Settings** | Dark mode, file extensions, taskbar alignment and more, re-applied after the reset |
+| ⚡ | **Debloat & Optimize** | Light / Recommended / Custom presets: remove preinstalled apps, turn off ads, tips, Bing search, Copilot and Recall |
+| 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks) and cleans it up |
+| 🧭 | **Reset guide** | Walks you through reinstalling from an ISO, *Reset this PC* or a USB stick, with the right warnings |
+
+## Principles
+
+- **Preview first.** Every step shows exactly what it will do before it does it.
+- **Everything is reversible.** Each tweak stores the previous value; *Undo all* brings it back. A System Restore point is created before optimizing.
+- **Your files are safe.** NewGame+ never deletes your files and asks before overwriting anything.
+- **Honest optimization.** No "registry speed hacks". It never disables Windows Update, Defender, UAC, the page file or security mitigations. On modern PCs the speed-up comes from fewer background apps, not magic tweaks.
+- **Portable.** A single `.exe` that runs straight from your backup drive, no install needed.
+- **No telemetry.** The only network calls are the update check, winget and the one-time Ludusavi download.
+- **Works for anyone.** Personal choices live in shareable profiles, not in the code.
+
+## Download
+
+There are no releases yet. When v1.0 is ready, it will be on the [Releases](https://github.com/Rihardo3212/newgame-plus/releases) page as a single portable `ngplus.exe`.
+
+> [!NOTE]
+> The exe is not code-signed, so Windows SmartScreen may show **"Windows protected your PC"** the first time.
+> Click **More info → Run anyway**. Each release includes a `.sha256` checksum so you can verify the download.
+
+**Requirements:** Windows 11 (Windows 10 support ended in October 2025).
+
+## Roadmap
+
+| Phase | What | Status |
+|---|---|---|
+| 0 | App skeleton: window, navigation, logging, CI | ✅ Done |
+| 1 | Apps backup and restore with winget | ⏳ Next |
+| 2 | Game saves with Ludusavi | |
+| 3 | Folders, settings tweaks with undo, reset guide | |
+| 4 | Debloat & Optimize presets, restore point, Undo all | |
+| 5 | Hardware detection and driver suggestions | |
+| 6 | PC Health snapshots and cleanup | |
+| 7 | Polish, in-app updater, v1.0 release | |
+
+The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
+
+## Building from source
+
+You need Windows 11, [Rust](https://rustup.rs/) (stable) and the MSVC build tools
+(*Desktop development with C++* in the Visual Studio installer).
+
+```powershell
+git clone https://github.com/Rihardo3212/newgame-plus.git
+cd newgame-plus
+cargo run -p ngplus            # debug build, opens the app
+cargo build --release          # target\release\ngplus.exe
+cargo test --workspace         # unit and UI navigation tests
+```
+
+Project layout:
+
+```
+crates/core   all the logic (no UI code)
+crates/app    the Slint UI and ngplus.exe
+design/       HTML mockups of every screen
+docs/         screenshots and docs
+```
+
+Logs are written to `%LOCALAPPDATA%\NewGamePlus\logs`.
+
+## Contributing
+
+Bug reports, tweak ideas and profile submissions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Works well with
+
+NewGame+ debloats **after** Windows is installed, so every change is visible and reversible, and it also works with *Reset this PC*.
+If you prefer a trimmed Windows ISO, [Chris Titus Tech's WinUtil](https://github.com/ChrisTitusTech/winutil) can make one, and NewGame+ works fine on top of it.
+
+## Credits
+
+- [Ludusavi](https://github.com/mtkennerly/ludusavi) by mtkennerly finds and backs up game saves. NewGame+ downloads it on first use; it is not bundled.
+- [winget](https://github.com/microsoft/winget-cli) reinstalls apps.
+- [Slint](https://slint.dev) powers the UI, used under the Slint Royalty-free License.
+
+<a href="https://slint.dev"><img alt="Made with Slint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg" height="60"></a>
+
+## License
+
+NewGame+ is released under the [MIT License](LICENSE).
+NewGame+ is not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.

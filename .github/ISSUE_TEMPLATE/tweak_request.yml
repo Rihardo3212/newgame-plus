@@ -1,0 +1,71 @@
+name: Tweak request
+description: Suggest a Windows setting or optimization for the tweak catalog.
+labels: ["tweak", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every tweak in NewGame+ must be **reversible**, **verified** and **safe**.
+        Tweaks that disable Windows Update, Defender, UAC, the page file or CPU security mitigations,
+        mass-disable services, or remove the Microsoft Store / App Installer will not be added.
+
+  - type: input
+    id: name
+    attributes:
+      label: Tweak name
+      placeholder: Turn off lock screen tips
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: What does it do and why is it useful?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Registry value
+        - Power plan
+        - Service start mode
+        - Remove a preinstalled app
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical details
+      description: Registry key and value, service name, app package name, etc. Include the default value so it can be undone.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Link to Microsoft docs or another trustworthy source that confirms it works.
+    validations:
+      required: true
+
+  - type: input
+    id: builds
+    attributes:
+      label: Windows builds tested
+      placeholder: 26100, 26200
+
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Which preset should include it?
+      options:
+        - Custom only
+        - Recommended
+        - Light
+        - Not sure

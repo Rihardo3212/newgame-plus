@@ -1,0 +1,47 @@
+// Design tokens from design/README.md. Every color, size and font in the UI
+// comes from here so the look can be tuned in one place.
+
+export global Theme {
+    // Colors
+    out property <color> background: #0E1015;
+    out property <color> sidebar: #12151B;
+    out property <color> surface: #171B23;
+    out property <color> surface-raised: #1E2430;
+    out property <color> surface-hover: #1A1F29;
+    out property <color> border: #232835;
+    out property <color> border-control: #2E3546;
+    out property <color> text: #E8EAF0;
+    out property <color> text-strong: #FFFFFF;
+    out property <color> text-muted: #A0A8B8;
+    out property <color> text-nav: #B4BBC9;
+    out property <color> accent: #4ADE80;
+    out property <color> accent-hover: #6EE7A0;
+    out property <color> accent-soft: #86EFAC;
+    out property <color> on-accent: #062012;
+    out property <color> on-accent-muted: #0B2E18;
+    out property <color> accent-tint: #17251C;
+    out property <color> accent-border: #285A38;
+    out property <color> warning: #F5B94A;
+    out property <color> warning-tint: #1F1B12;
+    out property <color> warning-border: #3A3220;
+    out property <color> danger: #FCA5A5;
+    out property <color> danger-border: #4A2A2A;
+
+    // Fonts. Inter and Space Grotesk will be bundled later; Segoe UI is the fallback.
+    out property <string> font-body: "Segoe UI";
+    out property <string> font-heading: "Segoe UI Variable Display";
+    out property <length> font-size-body: 14px;
+    out property <length> font-size-small: 13px;
+    out property <length> font-size-tiny: 12px;
+
+    // Shape and spacing
+    out property <length> radius-control: 8px;
+    out property <length> radius-button: 10px;
+    out property <length> radius-card: 14px;
+    out property <length> radius-card-large: 16px;
+    out property <length> control-height: 44px;
+    out property <length> sidebar-width: 220px;
+    out property <length> section-gap: 28px;
+    out property <length> card-gap: 16px;
+    out property <length> card-padding: 20px;
+}

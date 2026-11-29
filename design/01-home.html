@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NewGame+ Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1015}
+a{color:#4ADE80}a:hover{color:#86EFAC}
+</style>
+</head>
+<body>
+<div style="min-height: 800px; display: flex; flex-wrap: wrap; background: #0E1015; color: #E8EAF0; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; box-sizing: border-box; padding: 24px 14px; background: #12151B; border-right: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 22px">
+    <div aria-hidden="true" style="width: 34px; height: 34px; border-radius: 9px; background: #4ADE80; color: #062012; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">+</div>
+    <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: -0.01em">NewGame+</div>
+  </div>
+  <a href="01-home.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #1E2430; color: #FFFFFF; text-decoration: none; font-weight: 600">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="02-before-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Before reset</a>
+  <a href="04-after-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></svg>After reset</a>
+  <a href="05-debloat-optimize.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Debloat &amp; Optimize</a>
+  <a href="06-pc-health.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>PC Health</a>
+  <div style="flex-grow: 1; min-height: 24px"></div>
+  <div style="padding: 12px; border-radius: 10px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 12px; color: #A0A8B8">Profile</div>
+    <div style="font-weight: 600">Default</div>
+  </div>
+  <div style="padding: 10px 12px 0; font-size: 12px; color: #A0A8B8">v0.2.1 · About · Made with Slint</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 48px 48px; display: flex; flex-direction: column; gap: 28px">
+  <div role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; background: #17251C; border: 1px solid #285A38">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+    <div style="flex-grow: 1"><strong>v0.3.0 is available</strong> <span style="color: #A0A8B8">· you have v0.2.1</span></div>
+    <a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 8px; color: #86EFAC; text-decoration: none; font-weight: 600">What's new</a>
+    <button type="button" style="min-height: 40px; padding: 0 16px; border-radius: 8px; background: #4ADE80; color: #062012; border: none; font: inherit; font-weight: 700; cursor: pointer">Update</button>
+  </div>
+  <header style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4ADE80">Continue</div>
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 40px; letter-spacing: -0.02em; line-height: 1.1">Fresh Windows. Keep your progress.</h1>
+    <p style="margin: 0; color: #A0A8B8; font-size: 15px; max-width: 620px; line-height: 1.5">Back up before you reset, restore everything after, and keep your PC feeling new.</p>
+  </header>
+
+  <section aria-label="Status" style="display: flex; flex-wrap: wrap; gap: 12px">
+    <div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #A0A8B8">Last backup</div>
+      <div style="font-weight: 600; font-size: 15px">D:\NewGamePlus · 2 days ago</div>
+    </div>
+    <div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #A0A8B8">Fresh install</div>
+      <div style="font-weight: 600; font-size: 15px">23 days ago</div>
+    </div>
+    <div style="flex: 1 1 200px; padding: 16px 18px; border-radius: 12px; background: #171B23; border: 1px solid #3A3220; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #A0A8B8">PC Health</div>
+      <div style="font-weight: 600; font-size: 15px; color: #F5B94A">6 new things crept in</div>
+    </div>
+  </section>
+
+  <section aria-label="Actions" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px">
+    <a href="02-before-reset.html" style="min-height: 180px; box-sizing: border-box; padding: 24px; border-radius: 16px; background: #171B23; border: 1px solid #232835; color: #E8EAF0; text-decoration: none; display: flex; flex-direction: column; gap: 12px">
+      <div aria-hidden="true" style="width: 44px; height: 44px; border-radius: 12px; background: #1E2430; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg></div>
+      <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 21px">Before reset</div>
+      <div style="color: #A0A8B8; line-height: 1.5">Save your apps list, game saves, folders and settings to another drive.</div>
+    </a>
+    <a href="04-after-reset.html" style="min-height: 180px; box-sizing: border-box; padding: 24px; border-radius: 16px; background: #4ADE80; color: #062012; text-decoration: none; display: flex; flex-direction: column; gap: 12px">
+      <div aria-hidden="true" style="width: 44px; height: 44px; border-radius: 12px; background: #062012; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></svg></div>
+      <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px">After reset</div>
+      <div style="line-height: 1.5; color: #0B2E18">Reinstall apps, restore saves and settings, then debloat. One click.</div>
+    </a>
+    <a href="05-debloat-optimize.html" style="min-height: 180px; box-sizing: border-box; padding: 24px; border-radius: 16px; background: #171B23; border: 1px solid #232835; color: #E8EAF0; text-decoration: none; display: flex; flex-direction: column; gap: 12px">
+      <div aria-hidden="true" style="width: 44px; height: 44px; border-radius: 12px; background: #1E2430; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
+      <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 21px">Debloat &amp; Optimize</div>
+      <div style="color: #A0A8B8; line-height: 1.5">Light, Recommended or Custom. Every change can be undone.</div>
+    </a>
+    <a href="06-pc-health.html" style="min-height: 180px; box-sizing: border-box; padding: 24px; border-radius: 16px; background: #171B23; border: 1px solid #232835; color: #E8EAF0; text-decoration: none; display: flex; flex-direction: column; gap: 12px">
+      <div aria-hidden="true" style="width: 44px; height: 44px; border-radius: 12px; background: #1E2430; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div>
+      <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 21px">PC Health</div>
+      <div style="color: #A0A8B8; line-height: 1.5">See what crept in since your fresh start and clean it up.</div>
+    </a>
+  </section>
+</main>
+</div>
+</body>
+</html>

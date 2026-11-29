@@ -1,0 +1,31 @@
+// Simple 24x24 stroke icons, the same paths as the design mockups.
+
+export global IconPaths {
+    out property <string> home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z";
+    out property <string> download: "M12 3v12M7 10l5 5 5-5M4 20h16";
+    out property <string> upload: "M12 20V8M7 13l5-5 5 5M4 4h16";
+    out property <string> lightning: "M13 2L4 14h7l-1 8 9-12h-7z";
+    out property <string> pulse: "M3 12h4l3-7 4 14 3-7h4";
+    out property <string> shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z";
+    out property <string> check: "M5 12l5 5 9-10";
+    out property <string> warning: "M12 3l10 18H2zM12 10v5M12 18h.01";
+}
+
+export component Icon inherits Path {
+    in property <string> icon;
+    in property <length> size: 20px;
+    in property <brush> color: white;
+    in property <length> thickness: 1.8px;
+
+    width: root.size;
+    height: root.size;
+    commands: root.icon;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fill: transparent;
+    stroke: root.color;
+    stroke-width: root.thickness;
+    stroke-line-cap: round;
+}

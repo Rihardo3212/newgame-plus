@@ -1,0 +1,92 @@
+import { Theme } from "theme.slint";
+
+// Small uppercase green label above page titles ("BEFORE RESET").
+export component Eyebrow inherits Text {
+    color: Theme.accent;
+    font-size: Theme.font-size-small;
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+export component PageTitle inherits Text {
+    color: Theme.text;
+    font-family: Theme.font-heading;
+    font-size: 32px;
+    font-weight: 700;
+    wrap: word-wrap;
+}
+
+export component MutedText inherits Text {
+    color: Theme.text-muted;
+    wrap: word-wrap;
+}
+
+export component Card inherits Rectangle {
+    in property <brush> outline: Theme.border;
+    background: Theme.surface;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: root.outline;
+}
+
+// Green call-to-action button.
+export component PrimaryButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    min-height: Theme.control-height;
+    min-width: label.preferred-width + 44px;
+    border-radius: Theme.radius-button;
+    background: !root.enabled ? Theme.surface-raised : touch.pressed ? Theme.accent-soft : touch.has-hover ? Theme.accent-hover : Theme.accent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Theme.on-accent : Theme.text-muted;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Outlined secondary button ("Back", "Undo all").
+export component SecondaryButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    min-height: Theme.control-height;
+    min-width: label.preferred-width + 36px;
+    border-radius: Theme.radius-button;
+    border-width: 1px;
+    border-color: Theme.border-control;
+    background: touch.has-hover && root.enabled ? Theme.surface-raised : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

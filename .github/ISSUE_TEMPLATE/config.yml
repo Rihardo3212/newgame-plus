@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/Rihardo3212/newgame-plus/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Project plan
+    url: https://github.com/Rihardo3212/newgame-plus/blob/main/PLAN.md
+    about: Check the plan and roadmap before suggesting a new feature.

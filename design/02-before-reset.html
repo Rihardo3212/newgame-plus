@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NewGame+ Before reset</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1015}
+a{color:#4ADE80}a:hover{color:#86EFAC}
+</style>
+</head>
+<body>
+<div style="min-height: 860px; display: flex; flex-wrap: wrap; background: #0E1015; color: #E8EAF0; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 14px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; box-sizing: border-box; padding: 24px 14px; background: #12151B; border-right: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 0 10px 22px">
+    <div aria-hidden="true" style="width: 34px; height: 34px; border-radius: 9px; background: #4ADE80; color: #062012; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">+</div>
+    <div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px; letter-spacing: -0.01em">NewGame+</div>
+  </div>
+  <a href="01-home.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="02-before-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #1E2430; color: #FFFFFF; text-decoration: none; font-weight: 600">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Before reset</a>
+  <a href="04-after-reset.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5M4 4h16"/></svg>After reset</a>
+  <a href="05-debloat-optimize.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Debloat &amp; Optimize</a>
+  <a href="06-pc-health.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 8px; color: #B4BBC9; text-decoration: none">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>PC Health</a>
+  <div style="flex-grow: 1; min-height: 24px"></div>
+  <div style="padding: 12px; border-radius: 10px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 12px; color: #A0A8B8">Profile</div>
+    <div style="font-weight: 600">Default</div>
+  </div>
+  <div style="padding: 10px 12px 0; font-size: 12px; color: #A0A8B8">v0.1.0 · About · Made with Slint</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 40px 48px 32px; display: flex; flex-direction: column; gap: 24px">
+  <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #4ADE80">Before reset</div>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 32px; letter-spacing: -0.02em">Save your progress</h1>
+    </div>
+    <ol aria-label="Steps" style="margin: 0; padding: 0; list-style: none; display: flex; gap: 8px; font-size: 13px">
+      <li style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: #17251C; color: #86EFAC">1 Location</li>
+      <li style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: #4ADE80; color: #062012; font-weight: 600">2 Choose</li>
+      <li style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: #171B23; color: #A0A8B8">3 Preview</li>
+      <li style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: #171B23; color: #A0A8B8">4 Back up</li>
+    </ol>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 12px; background: #171B23; border: 1px solid #232835">
+    <label for="drive" style="font-weight: 600">Backup drive</label>
+    <select id="drive" style="flex: 1 1 260px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #0E1015; color: #E8EAF0; border: 1px solid #2E3546; font: inherit">
+      <option>D:  HDD 1.8 TB · 1.2 TB free</option>
+      <option>E:  HDD 930 GB · 610 GB free</option>
+    </select>
+    <div style="color: #A0A8B8; font-size: 13px">Saved to D:\NewGamePlus</div>
+  </div>
+
+  <section aria-label="What to back up" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px">
+    <div style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <input id="c-apps" type="checkbox" checked style="width: 20px; height: 20px; accent-color: #4ADE80; margin: 0">
+        <label for="c-apps" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px; flex-grow: 1">Apps</label>
+        <div style="color: #A0A8B8; font-size: 13px">42 found</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Steam</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Discord</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Stremio</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">OBS Studio</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430; color: #A0A8B8">+34 more</span>
+      </div>
+      <div style="font-size: 13px; color: #A0A8B8">38 via winget · <span style="color: #F5B94A">4 need a manual install</span></div>
+    </div>
+
+    <div style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <input id="c-saves" type="checkbox" checked style="width: 20px; height: 20px; accent-color: #4ADE80; margin: 0">
+        <label for="c-saves" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px; flex-grow: 1">Game saves</label>
+        <div style="color: #A0A8B8; font-size: 13px">17 games · 3.4 GB</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Cyberpunk 2077</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Elden Ring</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Red Dead Redemption 2</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430; color: #A0A8B8">+14 more</span>
+      </div>
+      <div style="font-size: 13px; color: #A0A8B8">Found by Ludusavi</div>
+    </div>
+
+    <div style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <input id="c-folders" type="checkbox" checked style="width: 20px; height: 20px; accent-color: #4ADE80; margin: 0">
+        <label for="c-folders" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px; flex-grow: 1">Folders</label>
+        <div style="color: #A0A8B8; font-size: 13px">16.9 GB</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; gap: 12px"><span>Documents</span><span style="color: #A0A8B8">12.1 GB</span></div>
+        <div style="display: flex; justify-content: space-between; gap: 12px"><span>Pictures</span><span style="color: #A0A8B8">4.8 GB</span></div>
+      </div>
+      <button type="button" style="align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 8px; background: transparent; color: #4ADE80; border: 1px solid #2E3546; font: inherit; font-weight: 600; cursor: pointer">+ Add folder</button>
+    </div>
+
+    <div style="padding: 20px; border-radius: 14px; background: #171B23; border: 1px solid #232835; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <input id="c-settings" type="checkbox" checked style="width: 20px; height: 20px; accent-color: #4ADE80; margin: 0">
+        <label for="c-settings" style="font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 18px; flex-grow: 1">Settings</label>
+        <div style="color: #A0A8B8; font-size: 13px">6 tweaks</div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px">
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Dark mode</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Show file extensions</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430">Taskbar left</span>
+        <span style="padding: 6px 10px; border-radius: 6px; background: #1E2430; color: #A0A8B8">+3 more</span>
+      </div>
+      <div style="font-size: 13px; color: #A0A8B8">Re-applied after reset</div>
+    </div>
+  </section>
+
+  <div style="flex-grow: 1"></div>
+  <footer style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid #232835">
+    <div style="flex-grow: 1; color: #A0A8B8">About <strong style="color: #E8EAF0">20.3 GB</strong> will be copied to D:</div>
+    <a href="01-home.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2E3546; color: #E8EAF0; text-decoration: none; font-weight: 600">Back</a>
+    <a href="03-ready-to-reset.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 10px; background: #4ADE80; color: #062012; text-decoration: none; font-weight: 700">Preview backup</a>
+  </footer>
+</main>
+</div>
+</body>
+</html>

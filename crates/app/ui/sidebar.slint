@@ -1,0 +1,167 @@
+import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+
+export enum Screen { home, before-reset, after-reset, debloat, health }
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active;
+    callback clicked;
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: root.active ? Theme.surface-raised : touch.has-hover ? Theme.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                icon: root.icon;
+                color: root.active ? Theme.accent : Theme.text-nav;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-strong : Theme.text-nav;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <Screen> current;
+    in property <string> version;
+    in property <string> profile-name: "Default";
+
+    width: Theme.sidebar-width;
+    background: Theme.sidebar;
+
+    // Right-hand border
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding-top: 24px;
+        padding-bottom: 24px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 4px;
+
+        // Logo
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-bottom: 22px;
+            spacing: 10px;
+            alignment: start;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 9px;
+                background: Theme.accent;
+                Text {
+                    text: "+";
+                    color: Theme.on-accent;
+                    font-family: Theme.font-heading;
+                    font-size: 22px;
+                    font-weight: 700;
+                }
+            }
+
+            Text {
+                text: "NewGame+";
+                color: Theme.text;
+                font-family: Theme.font-heading;
+                font-size: 19px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+
+        NavItem {
+            label: @tr("Home");
+            icon: IconPaths.home;
+            active: root.current == Screen.home;
+            clicked => { root.current = Screen.home; }
+        }
+        NavItem {
+            label: @tr("Before reset");
+            icon: IconPaths.download;
+            active: root.current == Screen.before-reset;
+            clicked => { root.current = Screen.before-reset; }
+        }
+        NavItem {
+            label: @tr("After reset");
+            icon: IconPaths.upload;
+            active: root.current == Screen.after-reset;
+            clicked => { root.current = Screen.after-reset; }
+        }
+        NavItem {
+            label: @tr("Debloat & Optimize");
+            icon: IconPaths.lightning;
+            active: root.current == Screen.debloat;
+            clicked => { root.current = Screen.debloat; }
+        }
+        NavItem {
+            label: @tr("PC Health");
+            icon: IconPaths.pulse;
+            active: root.current == Screen.health;
+            clicked => { root.current = Screen.health; }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 24px;
+        }
+
+        // Active profile
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius-button;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                Text {
+                    text: @tr("Profile");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-tiny;
+                }
+
+                Text {
+                    text: root.profile-name;
+                    color: Theme.text;
+                    font-weight: 600;
+                }
+            }
+        }
+
+        Text {
+            text: root.version + " · " + @tr("Made with Slint");
+            color: Theme.text-muted;
+            font-size: Theme.font-size-tiny;
+            wrap: word-wrap;
+        }
+    }
+}

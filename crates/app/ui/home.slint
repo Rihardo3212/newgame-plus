@@ -1,0 +1,232 @@
+import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+import { Card, Eyebrow, MutedText, PrimaryButton } from "components.slint";
+import { Screen } from "sidebar.slint";
+
+component StatusCard inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> warn;
+
+    outline: root.warn ? Theme.warning-border : Theme.border;
+    border-radius: 12px;
+    horizontal-stretch: 1;
+
+    VerticalLayout {
+        padding-top: 16px;
+        padding-bottom: 16px;
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 6px;
+        Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-tiny;
+        }
+
+        Text {
+            text: root.value;
+            color: root.warn ? Theme.warning : Theme.text;
+            font-size: 15px;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component ActionCard inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <string> icon;
+    in property <bool> highlight;
+    callback clicked;
+
+    min-height: 180px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-card-large;
+    border-width: root.highlight ? 0 : 1px;
+    border-color: touch.has-hover ? Theme.border-control : Theme.border;
+    background: root.highlight ? (touch.has-hover ? Theme.accent-hover : Theme.accent) : (touch.has-hover ? Theme.surface-hover : Theme.surface);
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.description;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 12px;
+                background: root.highlight ? Theme.on-accent : Theme.surface-raised;
+                Icon {
+                    icon: root.icon;
+                    size: 22px;
+                    color: Theme.accent;
+                }
+            }
+        }
+
+        Text {
+            text: root.title;
+            color: root.highlight ? Theme.on-accent : Theme.text;
+            font-family: Theme.font-heading;
+            font-size: 21px;
+            font-weight: root.highlight ? 700 : 600;
+        }
+
+        Text {
+            text: root.description;
+            color: root.highlight ? Theme.on-accent-muted : Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Slim banner shown when a newer release exists on GitHub (PLAN.md 5.10).
+component UpdateBanner inherits Rectangle {
+    in property <string> new-version;
+    in property <string> current-version;
+    callback update-clicked;
+
+    border-radius: 12px;
+    background: Theme.accent-tint;
+    border-width: 1px;
+    border-color: Theme.accent-border;
+
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                icon: IconPaths.download;
+                size: 18px;
+                color: Theme.accent;
+                thickness: 2px;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: @tr("{} is available · you have {}", root.new-version, root.current-version);
+            color: Theme.text;
+            font-weight: 600;
+        }
+
+        PrimaryButton {
+            text: @tr("Update");
+            min-height: 40px;
+            clicked => { root.update-clicked(); }
+        }
+    }
+}
+
+export component HomeScreen inherits VerticalLayout {
+    in property <string> version;
+    in property <bool> update-available;
+    in property <string> update-version;
+    callback navigate(Screen);
+    callback update-clicked;
+
+    padding-top: 24px;
+    padding-bottom: 48px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: Theme.section-gap;
+    alignment: start;
+
+    if root.update-available: UpdateBanner {
+        new-version: root.update-version;
+        current-version: root.version;
+        update-clicked => { root.update-clicked(); }
+    }
+
+    VerticalLayout {
+        padding-top: root.update-available ? 0 : 16px;
+        spacing: 8px;
+        Eyebrow {
+            text: @tr("CONTINUE");
+        }
+
+        Text {
+            text: @tr("Fresh Windows. Keep your progress.");
+            color: Theme.text;
+            font-family: Theme.font-heading;
+            font-size: 40px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+
+        MutedText {
+            text: @tr("Back up before you reset, restore everything after, and keep your PC feeling new.");
+            font-size: 15px;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+        StatusCard {
+            label: @tr("Last backup");
+            value: @tr("No backup yet");
+        }
+
+        StatusCard {
+            label: @tr("Fresh install");
+            value: @tr("Not tracked yet");
+        }
+
+        StatusCard {
+            label: @tr("PC Health");
+            value: @tr("No snapshot yet");
+        }
+    }
+
+    GridLayout {
+        spacing: Theme.card-gap;
+        Row {
+            ActionCard {
+                title: @tr("Before reset");
+                description: @tr("Save your apps list, game saves, folders and settings to another drive.");
+                icon: IconPaths.download;
+                clicked => { root.navigate(Screen.before-reset); }
+            }
+
+            ActionCard {
+                title: @tr("After reset");
+                description: @tr("Reinstall apps, restore saves and settings, then debloat. One click.");
+                icon: IconPaths.upload;
+                highlight: true;
+                clicked => { root.navigate(Screen.after-reset); }
+            }
+        }
+
+        Row {
+            ActionCard {
+                title: @tr("Debloat & Optimize");
+                description: @tr("Light, Recommended or Custom. Every change can be undone.");
+                icon: IconPaths.lightning;
+                clicked => { root.navigate(Screen.debloat); }
+            }
+
+            ActionCard {
+                title: @tr("PC Health");
+                description: @tr("See what crept in since your fresh start and clean it up.");
+                icon: IconPaths.pulse;
+                clicked => { root.navigate(Screen.health); }
+            }
+        }
+    }
+}
