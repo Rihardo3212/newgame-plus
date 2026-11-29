@@ -7,20 +7,20 @@ use ngplus_core::apps::SavedApps;
 use ngplus_core::backup_dir::{BackupDir, FoundBackup, Manifest, ago, find_backups, plural};
 use ngplus_core::folders::{Conflict, SavedFolder};
 use ngplus_core::job::{JobLog, Step};
+use ngplus_core::optimize::OptimizeChoice;
 use ngplus_core::paths::format_bytes;
 use ngplus_core::plan::{self, Part, RestoreOptions};
 use ngplus_core::profile::Profile;
 use ngplus_core::saves::SavesRestore;
 use ngplus_core::settings::Settings;
-use ngplus_core::tweaks::SettingsRestore;
+use ngplus_core::tweaks::{Preset, SettingsRestore};
 use slint::{ComponentHandle, SharedString};
 
 use super::util::{card, model, section, strings};
 use super::{jobrun, refresh_home};
 use crate::{AfterState, AppWindow, BackupRow, CheckRow, Screen};
 
-const CARDS: [(Part, &str); 7] = [
-    (Part::RestorePoint, "Create a restore point"),
+const CARDS: [(Part, &str); 6] = [
     (Part::Apps, "Reinstall apps"),
     (Part::Saves, "Restore game saves"),
     (Part::Folders, "Restore folders"),
@@ -34,7 +34,7 @@ struct After {
     selected: Option<usize>,
     saved: Option<Result<SavedApps, String>>,
     app_checked: Vec<bool>,
-    checked: [bool; 7],
+    checked: [bool; 6],
     profile: Profile,
     steps: Arc<Mutex<Vec<Box<dyn Step>>>>,
     searching: bool,
@@ -49,7 +49,7 @@ thread_local! {
         selected: None,
         saved: None,
         app_checked: Vec::new(),
-        checked: [true; 7],
+        checked: [true; 6],
         profile: Profile::built_in_default(),
         steps: Arc::new(Mutex::new(Vec::new())),
         searching: false,
@@ -124,6 +124,7 @@ pub fn init(ui: &AppWindow) {
     state.on_set_preset(move |i| {
         if let Some(ui) = weak.upgrade() {
             ui.global::<AfterState>().set_preset_index(i);
+            render(&ui);
         }
     });
 
@@ -178,6 +179,9 @@ pub fn on_enter(ui: &AppWindow) {
         return;
     }
     with(|s| s.profile = Settings::load().load_profile());
+    let preset = with(|s| ngplus_core::optimize::profile_preset(&s.profile.optimize));
+    ui.global::<AfterState>()
+        .set_preset_index(preset_index(preset));
     ui.global::<AfterState>().set_windows_old(
         ngplus_core::reset_guide::windows_old()
             .map(|p| p.display().to_string())
@@ -327,6 +331,7 @@ fn pick(ui: &AppWindow, index: usize) {
 
 fn render(ui: &AppWindow) {
     let state = ui.global::<AfterState>();
+    let preset = preset_at(state.get_preset_index());
     let (cards, apps, folders, keep_both) = with(|s| {
         let mut cards = Vec::new();
         for (i, (part, title)) in CARDS.iter().enumerate() {
@@ -381,6 +386,9 @@ fn render(ui: &AppWindow) {
                 }
                 if *part == Part::Settings {
                     settings_card(&mut c, s, found);
+                }
+                if *part == Part::Debloat {
+                    debloat_card(&mut c, s, preset);
                 }
             }
             cards.push(c);
@@ -457,7 +465,38 @@ fn settings_card(c: &mut crate::CategoryCard, s: &After, found: &FoundBackup) {
     c.note = "Only the ones not on yet are changed. Each one can be undone.".into();
 }
 
-fn options(s: &After) -> Option<RestoreOptions> {
+/// Preset picker position (Light, Recommended, Custom) to a preset.
+pub fn preset_at(index: i32) -> Preset {
+    match index {
+        0 => Preset::Light,
+        2 => Preset::Custom,
+        _ => Preset::Recommended,
+    }
+}
+
+pub fn preset_index(preset: Preset) -> i32 {
+    match preset {
+        Preset::Light => 0,
+        Preset::Recommended => 1,
+        Preset::Custom => 2,
+    }
+}
+
+fn debloat_card(c: &mut crate::CategoryCard, s: &After, preset: Preset) {
+    let choice = OptimizeChoice::from_preset(preset, &s.profile.optimize);
+    c.count = plural(choice.tweaks.len() + choice.apps.len(), "change").into();
+    c.note = format!(
+        "{} and {} to remove. A restore point is made first; everything can be undone from Debloat & Optimize.",
+        plural(choice.tweaks.len(), "setting"),
+        plural(choice.apps.len(), "app")
+    )
+    .into();
+    if preset == Preset::Custom {
+        c.warn = "Custom here uses Recommended plus your profile. To pick one by one, use Debloat & Optimize from Home.".into();
+    }
+}
+
+fn options(s: &After, preset: Preset) -> Option<RestoreOptions> {
     let found = s.backups.get(s.selected?)?;
     let parts: Vec<Part> = CARDS
         .iter()
@@ -492,11 +531,13 @@ fn options(s: &After) -> Option<RestoreOptions> {
     } else {
         Conflict::Skip
     };
+    opts.optimize = Some(OptimizeChoice::from_preset(preset, &s.profile.optimize));
     Some(opts)
 }
 
 fn make_preview(ui: &AppWindow) {
-    let Some((opts, slot)) = with(|s| options(s).map(|o| (o, s.steps.clone()))) else {
+    let preset = preset_at(ui.global::<AfterState>().get_preset_index());
+    let Some((opts, slot)) = with(|s| options(s, preset).map(|o| (o, s.steps.clone()))) else {
         return;
     };
     let state = ui.global::<AfterState>();

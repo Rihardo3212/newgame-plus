@@ -7,6 +7,46 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Added
+- **Debloat & Optimize** screen with three presets. **Light** turns off the
+  advertising ID, tailored experiences, feedback requests and optional
+  diagnostic data. **Recommended** adds web results in Search off, Recall
+  snapshots off (24H2 and later), the High performance power plan on desktops
+  and removing preinstalled apps such as News, Weather, Copilot, Clipchamp
+  and Solitaire. **Custom** lets you tick everything yourself and also offers
+  "no apps in the background", the DiagTrack telemetry service and a few more
+  apps (Teams, new Outlook, Sticky Notes ...).
+- Every row shows what will change on this PC (current → new). Things that
+  are already on, or don't apply to this Windows build or to laptops, are
+  greyed out.
+- A System Restore point is made first (System Restore is turned on for C:
+  if it's off). If that fails, nothing else runs.
+- Apps are removed for you and for new user accounts. The Store, App
+  Installer (winget), Windows Security, frameworks and the Xbox parts games
+  need are protected and can never be removed (`data/debloat.toml`).
+- **Undo all** puts every optimization back and reinstalls removed apps from
+  the Microsoft Store with winget. Settings you carried over with After reset
+  are kept. Removed apps are recorded in
+  `%LOCALAPPDATA%\NewGamePlus\apps-removed.toml`.
+- After reset now ends with Debloat & Optimize, with the preset picker on
+  its card. The profile's `[optimize]` section (`preset`, `add`, `remove`,
+  `keep_apps`) is used.
+- Command line: `ngplus optimize [--preset light|recommended|custom]
+  [--undo-all]` and `ngplus restore --preset ...`.
+- Settings can now also switch the power plan and change a service's start
+  mode, each with exact undo.
+
+### Changed
+- The restore point in After reset runs right before Debloat & Optimize, so
+  if it fails only that part is skipped.
+
+### Fixed
+- When applying a setting failed, its undo record could be dropped even if
+  it was recorded earlier.
+- The Windows disk was not found on PCs with one disk (Ready to reset).
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
@@ -94,7 +134,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rihardo3212/newgame-plus/releases/tag/v0.2.0

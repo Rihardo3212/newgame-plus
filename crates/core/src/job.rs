@@ -134,6 +134,12 @@ pub trait Step: Send {
 
     /// Does the work. Only called after the user has seen the preview.
     fn run(&mut self, ctx: &StepContext) -> Result<StepReport>;
+
+    /// When true and this step fails, the steps after it are skipped (for
+    /// example: no restore point, no changes).
+    fn stops_job_on_failure(&self) -> bool {
+        false
+    }
 }
 
 /// Appends timestamped lines to one or more log files.
@@ -241,7 +247,15 @@ pub fn run_job(
     log: JobLog,
 ) {
     let mut cancelled = false;
+    let mut stopped: Option<String> = None;
     for (index, step) in steps.iter_mut().enumerate() {
+        if let Some(why) = &stopped {
+            let _ = events.send(Event::StepFinished {
+                index,
+                result: StepResult::Skipped(why.clone()),
+            });
+            continue;
+        }
         if cancel.load(Ordering::Relaxed) {
             cancelled = true;
             let _ = events.send(Event::StepFinished {
@@ -265,6 +279,9 @@ pub fn run_job(
             }
             Err(e) => {
                 log.write(&format!("step failed: {}: {e}", step.title()));
+                if step.stops_job_on_failure() {
+                    stopped = Some(format!("Skipped because \"{}\" failed", step.title()));
+                }
                 StepResult::Failed(e.to_string())
             }
         };
@@ -350,5 +367,41 @@ mod tests {
             }
         ));
         assert_eq!(events.last(), Some(&Event::JobFinished { cancelled: true }));
+    }
+
+    struct Gate;
+
+    impl Step for Gate {
+        fn title(&self) -> String {
+            "gate".into()
+        }
+        fn stops_job_on_failure(&self) -> bool {
+            true
+        }
+        fn preview(&mut self) -> Result<Preview> {
+            Ok(Preview::default())
+        }
+        fn run(&mut self, _: &StepContext) -> Result<StepReport> {
+            Err(Error::msg("no restore point"))
+        }
+    }
+
+    #[test]
+    fn a_gate_step_failing_skips_the_rest() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let steps: Vec<Box<dyn Step>> = vec![
+            Box::new(Gate),
+            Box::new(Fake {
+                name: "b",
+                fail: false,
+            }),
+        ];
+        run_job(steps, tx, Arc::new(AtomicBool::new(false)), JobLog::none());
+        let events: Vec<Event> = rx.iter().collect();
+        assert!(events.contains(&Event::StepFinished {
+            index: 1,
+            result: StepResult::Skipped("Skipped because \"gate\" failed".into())
+        }));
+        assert!(!events.contains(&Event::StepStarted { index: 1 }));
     }
 }

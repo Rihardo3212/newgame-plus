@@ -1,0 +1,159 @@
+# Preinstalled apps Debloat & Optimize can remove (PLAN.md 5.5).
+#
+# `id` is the Appx package name (Get-AppxPackage -Name). `preset` is
+# "recommended" (removed by the Recommended preset) or "custom" (only offered
+# in Custom). Light never removes apps.
+#
+# Removing an app removes it for the current user (Remove-AppxPackage) and
+# the provisioned copy (Remove-AppxProvisionedPackage -Online, admin), so new
+# user accounts don't get it either. Undo reinstalls it from the Microsoft
+# Store with winget when `store_id` is set; otherwise it is listed as
+# "reinstall by hand".
+#
+# Every `store_id` was checked with `winget show --id <id> -s msstore`.
+
+[[app]]
+id = "Microsoft.BingNews"
+name = "Microsoft News"
+preset = "recommended"
+store_id = "9WZDNCRFHVFW"
+
+[[app]]
+id = "Microsoft.BingWeather"
+name = "MSN Weather"
+preset = "recommended"
+store_id = "9WZDNCRFJ3Q2"
+
+[[app]]
+id = "Microsoft.BingSearch"
+name = "Microsoft Bing"
+preset = "recommended"
+store_id = "9NZBF4GT040C"
+
+[[app]]
+id = "Microsoft.Copilot"
+name = "Copilot"
+preset = "recommended"
+store_id = "9NHT9RB2F4HD"
+
+[[app]]
+id = "Microsoft.MicrosoftOfficeHub"
+name = "Microsoft 365 Copilot (Office hub)"
+preset = "recommended"
+store_id = "9WZDNCRD29V9"
+
+[[app]]
+id = "Microsoft.MicrosoftSolitaireCollection"
+name = "Solitaire Collection"
+preset = "recommended"
+# Not listed in the Store through winget at the time of writing.
+
+[[app]]
+id = "Clipchamp.Clipchamp"
+name = "Clipchamp"
+preset = "recommended"
+store_id = "9P1J8S7CCWWT"
+
+[[app]]
+id = "Microsoft.WindowsFeedbackHub"
+name = "Feedback Hub"
+preset = "recommended"
+store_id = "9NBLGGH4R32N"
+
+[[app]]
+id = "Microsoft.GetHelp"
+name = "Get Help"
+preset = "recommended"
+store_id = "9PKDZBMV1H3T"
+
+[[app]]
+id = "Microsoft.Todos"
+name = "Microsoft To Do"
+preset = "recommended"
+store_id = "9NBLGGH5R558"
+
+[[app]]
+id = "Microsoft.PowerAutomateDesktop"
+name = "Power Automate"
+preset = "recommended"
+store_id = "9NFTCH6J7FHV"
+
+[[app]]
+id = "MicrosoftCorporationII.MicrosoftFamily"
+name = "Microsoft Family Safety"
+preset = "recommended"
+store_id = "9PDJDJS743XF"
+
+[[app]]
+id = "7EE7776C.LinkedInforWindows"
+name = "LinkedIn"
+preset = "recommended"
+store_id = "9WZDNCRFJ4Q7"
+
+[[app]]
+id = "Microsoft.WindowsMaps"
+name = "Maps"
+preset = "recommended"
+# Microsoft retired Maps; it is no longer in the Store.
+
+[[app]]
+id = "MSTeams"
+name = "Microsoft Teams (personal)"
+preset = "custom"
+store_id = "XP8BT8DW290MPQ"
+
+[[app]]
+id = "Microsoft.OutlookForWindows"
+name = "Outlook (new)"
+preset = "custom"
+store_id = "9NRX63209R7B"
+
+[[app]]
+id = "Microsoft.MicrosoftStickyNotes"
+name = "Sticky Notes"
+preset = "custom"
+store_id = "9NBLGGH4QGHW"
+
+[[app]]
+id = "Microsoft.WindowsSoundRecorder"
+name = "Sound Recorder"
+preset = "custom"
+store_id = "9WZDNCRFHWKN"
+
+[[app]]
+id = "Microsoft.WindowsAlarms"
+name = "Clock"
+preset = "custom"
+store_id = "9WZDNCRFJ3PR"
+
+[[app]]
+id = "MicrosoftCorporationII.QuickAssist"
+name = "Quick Assist"
+preset = "custom"
+store_id = "9P7BP5VNWKX5"
+
+# Never removed, not even in Custom or through a profile. `*` matches
+# anything. The Store and App Installer (winget) are needed to reinstall
+# apps; the Xbox parts are needed by games.
+[protected]
+apps = [
+  "Microsoft.WindowsStore",
+  "Microsoft.StorePurchaseApp",
+  "Microsoft.DesktopAppInstaller",
+  "Microsoft.Winget.Source",
+  "Microsoft.SecHealthUI",
+  "Microsoft.VCLibs*",
+  "Microsoft.UI.Xaml*",
+  "Microsoft.NET.Native*",
+  "Microsoft.WindowsAppRuntime*",
+  "Microsoft.Services.Store.Engagement",
+  "Microsoft.GamingApp",
+  "Microsoft.GamingServices",
+  "Microsoft.XboxIdentityProvider",
+  "Microsoft.XboxGamingOverlay",
+  "Microsoft.Xbox.TCUI",
+  "Microsoft.XboxSpeechToTextOverlay",
+  "Microsoft.Windows.ShellExperienceHost",
+  "Microsoft.Windows.StartMenuExperienceHost",
+  "MicrosoftWindows.Client.*",
+]

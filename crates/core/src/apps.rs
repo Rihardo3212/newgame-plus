@@ -518,7 +518,7 @@ impl Step for AppsBackup {
 // Restore step
 
 /// winget exit codes that mean "it's already there".
-const ALREADY_INSTALLED: [i32; 2] = [
+pub(crate) const ALREADY_INSTALLED: [i32; 2] = [
     0x8A15_002B_u32 as i32, // UPDATE_NOT_APPLICABLE
     0x8A15_0061_u32 as i32, // PACKAGE_ALREADY_INSTALLED
 ];

@@ -12,9 +12,10 @@ use clap::{Parser, Subcommand};
 use ngplus_core::backup_dir::BackupDir;
 use ngplus_core::folders::Conflict;
 use ngplus_core::job::{self, Event, JobLog, Step, StepResult};
+use ngplus_core::optimize::OptimizeChoice;
 use ngplus_core::plan::{self, Part};
 use ngplus_core::settings::Settings;
-use ngplus_core::tweaks;
+use ngplus_core::tweaks::{self, Preset};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -65,6 +66,10 @@ pub enum Command {
         /// Leave out these saved folders, comma separated (by name).
         #[arg(long, value_delimiter = ',')]
         skip_folders: Vec<String>,
+        /// Debloat & Optimize preset: light, recommended or custom (custom =
+        /// recommended plus the profile). Default: the profile's preset.
+        #[arg(long)]
+        preset: Option<String>,
     },
     /// Turn settings that NewGame+ changed back to how they were.
     Undo {
@@ -79,9 +84,28 @@ pub enum Command {
         #[arg(long, short)]
         yes: bool,
     },
+    /// Debloat & Optimize on its own: restore point, remove preinstalled
+    /// apps, apply optimizations.
+    Optimize {
+        /// light, recommended or custom. Default: the profile's preset.
+        #[arg(long)]
+        preset: Option<String>,
+        /// Put back every optimization and reinstall removed apps instead.
+        #[arg(long)]
+        undo_all: bool,
+        #[arg(long)]
+        preview: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Internal: runs an admin job file written by the non-admin app.
     #[command(hide = true)]
     RunElevated { job: PathBuf },
+}
+
+fn parse_preset(name: &str) -> anyhow::Result<Preset> {
+    Preset::from_name(name)
+        .with_context(|| format!("unknown preset \"{name}\"; use light, recommended or custom"))
 }
 
 fn parse_parts(only: &[String], default: &[Part]) -> anyhow::Result<Vec<Part>> {
@@ -133,6 +157,7 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             yes,
             replace_existing,
             skip_folders,
+            preset,
         } => {
             let backup = match from {
                 Some(path) => BackupDir::new(path),
@@ -152,7 +177,6 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             let parts = parse_parts(
                 &only,
                 &[
-                    Part::RestorePoint,
                     Part::Apps,
                     Part::Saves,
                     Part::Folders,
@@ -165,6 +189,10 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             opts.skip_folders = skip_folders;
             if replace_existing {
                 opts.conflict = Conflict::KeepBoth;
+            }
+            if let Some(name) = preset {
+                let preset = parse_preset(&name)?;
+                opts.optimize = Some(OptimizeChoice::from_preset(preset, &opts.profile.optimize));
             }
             let steps = plan::restore_steps(&opts)?;
             run_steps(steps, preview, yes, Some(&backup), "restore")
@@ -180,6 +208,28 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             }
             let step = tweaks::SettingsUndo::new((!all).then_some(ids))?;
             run_steps(vec![Box::new(step)], preview, yes, None, "undo")
+        }
+        Command::Optimize {
+            preset,
+            undo_all,
+            preview,
+            yes,
+        } => {
+            let steps = if undo_all {
+                ngplus_core::optimize::undo_all_steps()?
+            } else {
+                let preset = match preset {
+                    Some(name) => parse_preset(&name)?,
+                    None => ngplus_core::optimize::profile_preset(&profile.optimize),
+                };
+                println!("Preset: {}", preset.name());
+                OptimizeChoice::from_preset(preset, &profile.optimize).steps()?
+            };
+            if steps.is_empty() {
+                println!("Nothing to do.");
+                return Ok(ExitCode::SUCCESS);
+            }
+            run_steps(steps, preview, yes, None, "optimize")
         }
         Command::RunElevated { job } => {
             ngplus_core::elevate::execute_job_file(&job)?;

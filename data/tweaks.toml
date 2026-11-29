@@ -155,3 +155,156 @@ hive = "HKCU"
 key = 'Software\Policies\Microsoft\Windows\Explorer'
 name = "DisableSearchBoxSuggestions"
 on = 1
+
+# --- Debloat & Optimize ----------------------------------------------------
+#
+# `preset` makes a tweak part of Debloat & Optimize: "light" and
+# "recommended" are ticked by those presets, "custom" is only offered in
+# Custom. Tweaks without a preset are personal settings carried over by
+# Before / After reset.
+#
+# Only policies that work on Home and Pro are used here. Policies that
+# Windows ignores outside Enterprise / Education (for example
+# DisableWindowsConsumerFeatures and DisableSoftLanding) are left out.
+
+[[tweak]]
+id = "advertising_id_off"
+name = "Turn off the advertising ID"
+description = "Apps can't use your advertising ID to show personalized ads."
+category = "privacy"
+preset = "light"
+restart = "explorer"
+min_build = 14393
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-privacy#disableadvertisingid (Pro, Windows 10 1607 and later)"
+
+[[tweak.values]]
+hive = "HKLM"
+key = 'Software\Policies\Microsoft\Windows\AdvertisingInfo'
+name = "DisabledByGroupPolicy"
+on = 1
+
+[[tweak]]
+id = "tailored_experiences_off"
+name = "No tailored experiences"
+description = "Microsoft doesn't use your diagnostic data for personalized tips, ads and recommendations."
+category = "privacy"
+preset = "light"
+restart = "explorer"
+min_build = 15063
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-experience#allowtailoredexperienceswithdiagnosticdata (user policy, Pro, Windows 10 1703 and later)"
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Software\Policies\Microsoft\Windows\CloudContent'
+name = "DisableTailoredExperiencesWithDiagnosticData"
+on = 1
+
+[[tweak]]
+id = "feedback_notifications_off"
+name = "No feedback requests"
+description = "Windows stops asking for feedback in notifications."
+category = "privacy"
+preset = "light"
+restart = "none"
+min_build = 14393
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-experience#donotshowfeedbacknotifications (Pro, Windows 10 1607 and later)"
+
+[[tweak.values]]
+hive = "HKLM"
+key = 'Software\Policies\Microsoft\Windows\DataCollection'
+name = "DoNotShowFeedbackNotifications"
+on = 1
+
+[[tweak]]
+id = "telemetry_required"
+name = "Required diagnostic data only"
+description = "Windows sends only the required diagnostic data, not the optional data. Windows Update keeps working."
+category = "privacy"
+preset = "light"
+restart = "reboot"
+min_build = 14393
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-system#allowtelemetry (1 = Required; 0 only works on Enterprise / Education and acts as 1 elsewhere)"
+
+[[tweak.values]]
+hive = "HKLM"
+key = 'Software\Policies\Microsoft\Windows\DataCollection'
+name = "AllowTelemetry"
+on = 1
+# 0 (Security) is stricter; on Home and Pro Windows treats it as 1.
+also_on = [0]
+
+[[tweak]]
+id = "web_search_off"
+name = "No web results in Search"
+description = "Policy that keeps Windows Search to your PC instead of also searching Bing."
+category = "privacy"
+preset = "recommended"
+restart = "explorer"
+min_build = 14393
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-search#donotusewebresults (Windows 10 1607 and later)"
+
+[[tweak.values]]
+hive = "HKLM"
+key = 'SOFTWARE\Policies\Microsoft\Windows\Windows Search'
+name = "ConnectedSearchUseWeb"
+on = 0
+
+[[tweak]]
+id = "recall_off"
+name = "Turn off Recall snapshots"
+description = "Recall stops saving snapshots of your screen (Copilot+ PCs)."
+category = "privacy"
+preset = "recommended"
+restart = "reboot"
+min_build = 26100
+warning = "Recall snapshots that are already saved are deleted by Windows."
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsai#disableaidataanalysis (user policy, Windows 11 24H2 and later)"
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'SOFTWARE\Policies\Microsoft\Windows\WindowsAI'
+name = "DisableAIDataAnalysis"
+on = 1
+
+[[tweak]]
+id = "high_performance"
+name = "High performance power plan"
+description = "Keeps the CPU ready instead of saving power. Desktops only."
+category = "performance"
+kind = "power"
+preset = "recommended"
+laptop_ok = false
+restart = "none"
+min_build = 10240
+power_plan = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+verified = "Built-in plan GUID from powercfg /list (SCHEME_MIN). Undo switches back to the plan that was active."
+
+[[tweak]]
+id = "background_apps_off"
+name = "No apps in the background"
+description = "Store apps can't run in the background. Some apps then miss notifications until opened."
+category = "performance"
+preset = "custom"
+restart = "none"
+min_build = 15063
+warning = "Mail, Calendar and chat apps may only show new messages when they are open."
+verified = "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-privacy#letappsruninbackground (2 = Force deny, Windows 10 1703 and later). Value name checked in AppPrivacy.admx on build 26300."
+
+[[tweak.values]]
+hive = "HKLM"
+key = 'Software\Policies\Microsoft\Windows\AppPrivacy'
+name = "LetAppsRunInBackground"
+on = 2
+
+[[tweak]]
+id = "diagtrack_off"
+name = "Turn off the telemetry service"
+description = "Stops the Connected User Experiences and Telemetry service (DiagTrack)."
+category = "privacy"
+kind = "service"
+preset = "custom"
+restart = "reboot"
+min_build = 10240
+service = { name = "DiagTrack", start = "disabled" }
+warning = "Some Windows Insider and troubleshooting features need this service."
+verified = "Service name from sc.exe qc DiagTrack; it is not a driver and not needed for Windows Update or Defender."

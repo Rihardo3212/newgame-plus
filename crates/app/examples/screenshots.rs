@@ -174,7 +174,6 @@ fn fill_demo(ui: &AppWindow) {
         c
     };
     after.set_categories(m(vec![
-        after_card("restore_point", "Create a restore point", "", ""),
         after_card(
             "apps",
             "Reinstall apps",
@@ -199,6 +198,12 @@ fn fill_demo(ui: &AppWindow) {
             "5 settings",
             "Only the ones not on yet are changed. Each one can be undone.",
         ),
+        after_card(
+            "debloat",
+            "Debloat & optimize",
+            "19 changes",
+            "8 settings and 11 apps to remove. A restore point is made first; everything can be undone from Debloat & Optimize.",
+        ),
     ]));
     after.set_folders(m(vec![
         row("Documents", "4.1 GB · 3210 files"),
@@ -207,4 +212,65 @@ fn fill_demo(ui: &AppWindow) {
     ]));
     let apps = ["Steam", "Discord", "Firefox", "7-Zip", "VLC media player"];
     after.set_apps(m(apps.iter().map(|a| row(a, "")).collect()));
+    after.set_presets(s(&["Light", "Recommended", "Custom"]));
+
+    let opt = |label: &str, detail: &str, checked: bool, admin: bool| OptRow {
+        id: label.into(),
+        label: label.into(),
+        detail: detail.into(),
+        checked,
+        enabled: !detail.starts_with("already") && !detail.starts_with("left"),
+        admin,
+        warn: SharedString::new(),
+    };
+    let group = |title: &str, count: &str, note: &str, rows: Vec<OptRow>| OptGroup {
+        title: title.into(),
+        count: count.into(),
+        note: note.into(),
+        rows: m(rows),
+    };
+    let debloat = ui.global::<DebloatState>();
+    debloat.set_groups(m(vec![
+        group(
+            "Remove apps",
+            "6 of 7",
+            "Store, App Installer, Windows Security and the Xbox parts games need are protected.",
+            vec![
+                opt("Microsoft News", "", true, false),
+                OptRow {
+                    warn: "Not in the Store any more; undo can't bring it back.".into(),
+                    ..opt("Solitaire Collection", "", true, false)
+                },
+                opt("Clipchamp", "", true, false),
+                opt("Feedback Hub", "", true, false),
+                opt("Copilot", "", true, false),
+                opt("Microsoft To Do", "", true, false),
+                opt("Outlook (new)", "", false, false),
+            ],
+        ),
+        group(
+            "Privacy & ads",
+            "5 of 6",
+            "On Home and Pro the lowest diagnostic data level is Required; Windows doesn't allow less.",
+            vec![
+                opt("Turn off the advertising ID", "DisabledByGroupPolicy not set → 1", true, true),
+                opt("No tailored experiences", "already on", false, false),
+                opt("No web results in Search", "ConnectedSearchUseWeb not set → 0", true, true),
+                opt("Required diagnostic data only", "AllowTelemetry not set → 1", true, true),
+                opt("Turn off Recall snapshots", "DisableAIDataAnalysis not set → 1", true, false),
+                opt("Turn off the telemetry service", "DiagTrack: Automatic → Disabled", false, true),
+            ],
+        ),
+        group(
+            "Performance",
+            "1 of 2",
+            "The power plan is left alone on laptops, to save battery.",
+            vec![
+                opt("High performance power plan", "Balanced → High performance", true, false),
+                opt("No apps in the background", "LetAppsRunInBackground not set → 2", false, true),
+            ],
+        ),
+    ]));
+    debloat.set_change_count(12);
+    debloat.set_can_undo(true);
 }

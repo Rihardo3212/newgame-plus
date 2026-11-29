@@ -50,3 +50,38 @@ fn screen_changes_are_reported() {
     press(&ui, "Home");
     assert_eq!(*seen.borrow(), vec![Screen::Health, Screen::Home]);
 }
+
+#[test]
+fn debloat_presets_and_rows_call_back() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = AppWindow::new().unwrap();
+    let state = ui.global::<DebloatState>();
+    let row = OptRow {
+        id: "a".into(),
+        label: "Example tweak".into(),
+        detail: "x → y".into(),
+        checked: false,
+        enabled: true,
+        admin: false,
+        warn: "".into(),
+    };
+    state.set_groups(slint::ModelRc::new(slint::VecModel::from(vec![OptGroup {
+        title: "Group".into(),
+        count: "0 of 1".into(),
+        note: "".into(),
+        rows: slint::ModelRc::new(slint::VecModel::from(vec![row])),
+    }])));
+    let presets = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = presets.clone();
+    state.on_set_preset(move |i| sink.borrow_mut().push(i));
+    let toggles = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = toggles.clone();
+    state.on_toggle(move |g, r| sink.borrow_mut().push((g, r)));
+
+    press(&ui, "Debloat & Optimize");
+    press(&ui, "Light");
+    press(&ui, "Custom");
+    press(&ui, "Example tweak");
+    assert_eq!(*presets.borrow(), vec![0, 2]);
+    assert_eq!(*toggles.borrow(), vec![(0, 0)]);
+}

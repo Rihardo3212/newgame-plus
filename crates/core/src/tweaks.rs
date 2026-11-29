@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::backup_dir::{BackupDir, plural};
 use crate::error::{Error, Result};
+use crate::host::{Host, StartMode};
 use crate::job::{ItemKind, Preview, PreviewItem, Step, StepContext, StepReport};
-use crate::registry::{Hive, RegData, Registry, WinRegistry};
+use crate::registry::{Hive, RegData, Registry};
 
 const TWEAKS_DATA: &str = include_str!("../../../data/tweaks.toml");
 
@@ -38,6 +39,74 @@ pub struct TweakValue {
     /// The Windows default. `None`: turning off removes the value.
     #[serde(default)]
     pub off: Option<RegData>,
+    /// Other values that already count as on (e.g. a stricter level).
+    #[serde(default)]
+    pub also_on: Vec<RegData>,
+}
+
+impl TweakValue {
+    fn is_on(&self, now: Option<&RegData>) -> bool {
+        now.is_some_and(|d| *d == self.on || self.also_on.contains(d))
+    }
+}
+
+/// What a tweak changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TweakKind {
+    /// Registry values (`values`).
+    #[default]
+    Registry,
+    /// Switches the power plan (`power_plan`).
+    Power,
+    /// Changes a service's start mode (`service`).
+    Service,
+}
+
+/// The smallest Debloat & Optimize preset a tweak or app belongs to.
+/// Light ⊂ Recommended ⊂ Custom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Preset {
+    Light,
+    Recommended,
+    /// Offered in Custom only, never ticked by a preset.
+    Custom,
+}
+
+impl Preset {
+    pub fn from_name(name: &str) -> Option<Preset> {
+        match name.trim().to_lowercase().as_str() {
+            "light" => Some(Preset::Light),
+            "recommended" => Some(Preset::Recommended),
+            "custom" => Some(Preset::Custom),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Preset::Light => "Light",
+            Preset::Recommended => "Recommended",
+            Preset::Custom => "Custom",
+        }
+    }
+
+    /// Whether something marked `member` is ticked by this preset.
+    /// Custom starts from Recommended.
+    pub fn includes(self, member: Preset) -> bool {
+        match self {
+            Preset::Light => member == Preset::Light,
+            Preset::Recommended | Preset::Custom => member <= Preset::Recommended,
+        }
+    }
+}
+
+/// A service start mode a tweak sets.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ServiceSetting {
+    pub name: String,
+    pub start: StartMode,
 }
 
 /// A setting from the catalog.
@@ -48,13 +117,36 @@ pub struct Tweak {
     pub description: String,
     pub category: String,
     #[serde(default)]
+    pub kind: TweakKind,
+    #[serde(default)]
     pub restart: Restart,
     #[serde(default)]
     pub min_build: Option<u32>,
     #[serde(default)]
     pub max_build: Option<u32>,
     pub verified: String,
+    #[serde(default)]
     pub values: Vec<TweakValue>,
+    /// GUID of the plan to switch to (kind = "power").
+    #[serde(default)]
+    pub power_plan: Option<String>,
+    /// kind = "service".
+    #[serde(default)]
+    pub service: Option<ServiceSetting>,
+    /// Part of Debloat & Optimize. `None`: a personal setting (carried over
+    /// by Before / After reset).
+    #[serde(default)]
+    pub preset: Option<Preset>,
+    /// `false`: skipped on laptops.
+    #[serde(default = "yes")]
+    pub laptop_ok: bool,
+    /// Shown in the preview when the tweak has a catch.
+    #[serde(default)]
+    pub warning: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Whether a tweak is on.
@@ -72,42 +164,112 @@ impl Tweak {
     }
 
     pub fn needs_admin(&self) -> bool {
-        self.values.iter().any(|v| v.hive.needs_admin())
+        match self.kind {
+            TweakKind::Registry => self.values.iter().any(|v| v.hive.needs_admin()),
+            TweakKind::Power => false,
+            TweakKind::Service => true,
+        }
     }
 
-    pub fn state(&self, reg: &dyn Registry) -> Result<TweakState> {
-        let mut on = 0;
-        for v in &self.values {
-            if reg.get(v.hive, &v.key, &v.name)?.as_ref() == Some(&v.on) {
-                on += 1;
+    fn plan_guid(&self) -> &str {
+        self.power_plan.as_deref().unwrap_or_default()
+    }
+
+    pub fn state(&self, host: &Host) -> Result<TweakState> {
+        let on = match self.kind {
+            TweakKind::Registry => {
+                let mut on = 0;
+                for v in &self.values {
+                    if v.is_on(host.reg.get(v.hive, &v.key, &v.name)?.as_ref()) {
+                        on += 1;
+                    }
+                }
+                return Ok(match on {
+                    0 => TweakState::Off,
+                    n if n == self.values.len() => TweakState::On,
+                    _ => TweakState::Partly,
+                });
+            }
+            TweakKind::Power => host.power.active()?.eq_ignore_ascii_case(self.plan_guid()),
+            TweakKind::Service => match &self.service {
+                Some(s) => host.services.start_mode(&s.name)? == Some(s.start),
+                None => false,
+            },
+        };
+        Ok(if on { TweakState::On } else { TweakState::Off })
+    }
+
+    /// Why this tweak can't be used on this PC, if it can't (besides the
+    /// Windows build, see [`Tweak::applies_to`]).
+    pub fn unavailable(&self, host: &Host) -> Option<String> {
+        if !self.laptop_ok && host.is_laptop {
+            return Some("left alone on laptops, to save battery".into());
+        }
+        match self.kind {
+            TweakKind::Registry => None,
+            TweakKind::Power => {
+                let found = host
+                    .power
+                    .list()
+                    .map(|l| {
+                        l.iter()
+                            .any(|p| p.guid.eq_ignore_ascii_case(self.plan_guid()))
+                    })
+                    .unwrap_or(false);
+                (!found).then(|| "this PC doesn't offer that power plan".into())
+            }
+            TweakKind::Service => {
+                let name = self.service.as_ref().map(|s| s.name.as_str()).unwrap_or("");
+                match host.services.start_mode(name) {
+                    Ok(Some(StartMode::Driver)) => Some("a driver; never changed".into()),
+                    Ok(Some(_)) => None,
+                    _ => Some(format!("the {name} service isn't on this PC")),
+                }
             }
         }
-        Ok(match on {
-            0 => TweakState::Off,
-            n if n == self.values.len() => TweakState::On,
-            _ => TweakState::Partly,
-        })
     }
 
-    /// "HKCU\...\Advanced: HideFileExt 1 → 0" lines for the preview.
-    pub fn describe_change(&self, reg: &dyn Registry) -> String {
-        self.values
-            .iter()
-            .map(|v| {
-                let now = match reg.get(v.hive, &v.key, &v.name) {
-                    Ok(Some(d)) => d.to_string(),
-                    Ok(None) => "not set".into(),
-                    Err(_) => "?".into(),
-                };
-                let name = if v.name.is_empty() {
-                    "(default)"
-                } else {
-                    &v.name
-                };
-                format!("{name} {now} → {}", v.on)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
+    /// What changes, for the preview: "HideFileExt 1 → 0",
+    /// "Balanced → High performance", "DiagTrack: Automatic → Disabled".
+    pub fn describe_change(&self, host: &Host) -> String {
+        match self.kind {
+            TweakKind::Registry => self
+                .values
+                .iter()
+                .map(|v| {
+                    let now = match host.reg.get(v.hive, &v.key, &v.name) {
+                        Ok(Some(d)) => d.to_string(),
+                        Ok(None) => "not set".into(),
+                        Err(_) => "?".into(),
+                    };
+                    let name = if v.name.is_empty() {
+                        "(default)"
+                    } else {
+                        &v.name
+                    };
+                    format!("{name} {now} → {}", v.on)
+                })
+                .collect::<Vec<_>>()
+                .join(", "),
+            TweakKind::Power => {
+                let now = host
+                    .power
+                    .active()
+                    .map(|g| host.power.name_of(&g))
+                    .unwrap_or_else(|_| "?".into());
+                format!("{now} → {}", host.power.name_of(self.plan_guid()))
+            }
+            TweakKind::Service => match &self.service {
+                Some(s) => {
+                    let now = match host.services.start_mode(&s.name) {
+                        Ok(Some(m)) => m.to_string(),
+                        _ => "?".into(),
+                    };
+                    format!("{}: {now} → {}", s.name, s.start)
+                }
+                None => String::new(),
+            },
+        }
     }
 }
 
@@ -126,11 +288,23 @@ pub fn parse_catalog(text: &str) -> Result<Vec<Tweak>> {
                 format!("duplicate id {}", t.id),
             ));
         }
-        if t.values.is_empty() {
-            return Err(Error::parse(
-                "tweaks.toml",
-                format!("{} has no values", t.id),
-            ));
+        let problem = match t.kind {
+            TweakKind::Registry if t.values.is_empty() => Some("has no values"),
+            TweakKind::Power if !t.power_plan.as_deref().is_some_and(crate::host::is_guid) => {
+                Some("needs a power_plan GUID")
+            }
+            TweakKind::Service
+                if !t
+                    .service
+                    .as_ref()
+                    .is_some_and(|s| !s.name.is_empty() && s.start != StartMode::Driver) =>
+            {
+                Some("needs a service name and start mode")
+            }
+            _ => None,
+        };
+        if let Some(problem) = problem {
+            return Err(Error::parse("tweaks.toml", format!("{} {problem}", t.id)));
         }
     }
     Ok(catalog.tweak)
@@ -190,9 +364,29 @@ pub struct CreatedKey {
 pub struct AppliedTweak {
     pub id: String,
     pub applied: String,
+    #[serde(default)]
     pub previous: Vec<PreviousValue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub created_keys: Vec<CreatedKey>,
+    /// Power plan that was active before (kind = "power").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_power: Option<String>,
+    /// Service and its start mode before (kind = "service").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_service: Option<PreviousService>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviousService {
+    pub name: String,
+    pub start: StartMode,
+}
+
+impl AppliedTweak {
+    /// Undoing it needs admin rights.
+    pub fn needs_admin(&self) -> bool {
+        self.previous.iter().any(|p| p.hive.needs_admin()) || self.previous_service.is_some()
+    }
 }
 
 /// What was changed, so it can be undone.
@@ -251,44 +445,93 @@ fn key_and_parents(key: &str) -> Vec<String> {
 /// Turns a tweak on, recording the old values first. Applying a tweak that's
 /// already in the journal keeps the original record, so undo still goes back
 /// to how it was before NewGame+ touched it.
-pub fn apply(reg: &mut dyn Registry, journal: &mut Journal, tweak: &Tweak) -> Result<()> {
-    if journal.get(&tweak.id).is_none() {
-        let mut previous = Vec::new();
-        let mut created = Vec::new();
-        for v in &tweak.values {
-            previous.push(PreviousValue {
-                hive: v.hive,
-                key: v.key.clone(),
-                name: v.name.clone(),
-                data: reg.get(v.hive, &v.key, &v.name)?,
-            });
-            for k in key_and_parents(&v.key) {
-                let known = created
-                    .iter()
-                    .any(|c: &CreatedKey| c.hive == v.hive && c.key.eq_ignore_ascii_case(&k));
-                if !known && !reg.key_exists(v.hive, &k)? {
-                    created.push(CreatedKey {
-                        hive: v.hive,
-                        key: k,
-                    });
+pub fn apply(host: &mut Host, journal: &mut Journal, tweak: &Tweak) -> Result<()> {
+    let new_entry = journal.get(&tweak.id).is_none();
+    if new_entry {
+        journal.applied.push(record_before(host, tweak)?);
+    }
+    let result = match tweak.kind {
+        TweakKind::Registry => set_values(host.reg.as_mut(), tweak),
+        TweakKind::Power => host.power.set_active(tweak.plan_guid()),
+        TweakKind::Service => match &tweak.service {
+            Some(s) => host.services.set_start_mode(&s.name, s.start),
+            None => Ok(()),
+        },
+    };
+    if result.is_err() && new_entry {
+        // Nothing (or everything put back) was changed: forget the record.
+        journal.applied.retain(|a| a.id != tweak.id);
+    }
+    result
+}
+
+/// What is there now, so undo can put it back.
+fn record_before(host: &Host, tweak: &Tweak) -> Result<AppliedTweak> {
+    let mut entry = AppliedTweak {
+        id: tweak.id.clone(),
+        applied: chrono::Local::now().to_rfc3339(),
+        previous: Vec::new(),
+        created_keys: Vec::new(),
+        previous_power: None,
+        previous_service: None,
+    };
+    match tweak.kind {
+        TweakKind::Registry => {
+            for v in &tweak.values {
+                entry.previous.push(PreviousValue {
+                    hive: v.hive,
+                    key: v.key.clone(),
+                    name: v.name.clone(),
+                    data: host.reg.get(v.hive, &v.key, &v.name)?,
+                });
+                for k in key_and_parents(&v.key) {
+                    let known = entry
+                        .created_keys
+                        .iter()
+                        .any(|c| c.hive == v.hive && c.key.eq_ignore_ascii_case(&k));
+                    if !known && !host.reg.key_exists(v.hive, &k)? {
+                        entry.created_keys.push(CreatedKey {
+                            hive: v.hive,
+                            key: k,
+                        });
+                    }
                 }
             }
         }
-        journal.applied.push(AppliedTweak {
-            id: tweak.id.clone(),
-            applied: chrono::Local::now().to_rfc3339(),
-            previous,
-            created_keys: created,
+        TweakKind::Power => entry.previous_power = Some(host.power.active()?),
+        TweakKind::Service => {
+            if let Some(s) = &tweak.service {
+                let start = host.services.start_mode(&s.name)?.ok_or_else(|| {
+                    Error::msg(format!("the {} service isn't on this PC", s.name))
+                })?;
+                if start == StartMode::Driver {
+                    return Err(Error::msg(format!("{} is a driver; never changed", s.name)));
+                }
+                entry.previous_service = Some(PreviousService {
+                    name: s.name.clone(),
+                    start,
+                });
+            }
+        }
+    }
+    Ok(entry)
+}
+
+/// Sets every value; on an error puts back the ones already set.
+fn set_values(reg: &mut dyn Registry, tweak: &Tweak) -> Result<()> {
+    let mut before = Vec::new();
+    for v in &tweak.values {
+        before.push(PreviousValue {
+            hive: v.hive,
+            key: v.key.clone(),
+            name: v.name.clone(),
+            data: reg.get(v.hive, &v.key, &v.name)?,
         });
     }
     for (i, v) in tweak.values.iter().enumerate() {
         if let Err(e) = reg.set(v.hive, &v.key, &v.name, &v.on) {
-            // Put back what was already changed, then report.
-            if let Some(entry) = journal.get(&tweak.id).cloned() {
-                for prev in entry.previous.iter().take(i) {
-                    let _ = restore_value(reg, prev);
-                }
-                journal.applied.retain(|a| a.id != tweak.id);
+            for prev in before.iter().take(i) {
+                let _ = restore_value(reg, prev);
             }
             return Err(e);
         }
@@ -304,18 +547,24 @@ fn restore_value(reg: &mut dyn Registry, prev: &PreviousValue) -> Result<()> {
 }
 
 /// Undoes a tweak from the journal. Returns false when it isn't there.
-pub fn undo(reg: &mut dyn Registry, journal: &mut Journal, id: &str) -> Result<bool> {
+pub fn undo(host: &mut Host, journal: &mut Journal, id: &str) -> Result<bool> {
     let Some(entry) = journal.get(id).cloned() else {
         return Ok(false);
     };
     for prev in &entry.previous {
-        restore_value(reg, prev)?;
+        restore_value(host.reg.as_mut(), prev)?;
     }
     // Deepest keys first.
     let mut created = entry.created_keys.clone();
     created.sort_by_key(|c| std::cmp::Reverse(c.key.len()));
     for c in &created {
-        reg.delete_key_if_empty(c.hive, &c.key)?;
+        host.reg.delete_key_if_empty(c.hive, &c.key)?;
+    }
+    if let Some(plan) = &entry.previous_power {
+        host.power.set_active(plan)?;
+    }
+    if let Some(s) = &entry.previous_service {
+        host.services.set_start_mode(&s.name, s.start)?;
     }
     journal.applied.retain(|a| a.id != id);
     Ok(true)
@@ -334,12 +583,13 @@ pub fn read_wanted(backup: &BackupDir) -> Result<Wanted> {
     crate::error::read_toml(backup.tweaks_wanted())
 }
 
-/// Catalog tweaks that are on in `reg` and apply to `build`.
-pub fn detect_on(reg: &dyn Registry, build: u32) -> Vec<&'static Tweak> {
+/// Personal settings (not Debloat & Optimize ones) that are on and apply
+/// to `build`.
+pub fn detect_on(host: &Host, build: u32) -> Vec<&'static Tweak> {
     catalog()
         .iter()
-        .filter(|t| t.applies_to(build))
-        .filter(|t| matches!(t.state(reg), Ok(TweakState::On)))
+        .filter(|t| t.preset.is_none() && t.applies_to(build))
+        .filter(|t| matches!(t.state(host), Ok(TweakState::On)))
         .collect()
 }
 
@@ -376,7 +626,7 @@ impl SettingsBackup {
 
     fn scan(&mut self) -> &[String] {
         self.found.get_or_insert_with(|| {
-            detect_on(&WinRegistry, current_build())
+            detect_on(&Host::real(), current_build())
                 .into_iter()
                 .map(|t| t.id.clone())
                 .collect()
@@ -443,9 +693,10 @@ impl Step for SettingsBackup {
 /// After reset (and Debloat later): turns settings on, with undo.
 pub struct SettingsRestore {
     ids: Vec<String>,
-    reg: Box<dyn Registry + Send>,
+    host: Host,
     journal_path: PathBuf,
     build: u32,
+    title: String,
 }
 
 /// What the preview decided for one tweak.
@@ -454,26 +705,22 @@ enum Plan {
     Apply(&'static Tweak),
     AlreadyOn(&'static Tweak),
     WrongBuild(&'static Tweak),
+    Unavailable(&'static Tweak, String),
     Unknown(String),
 }
 
 impl SettingsRestore {
     /// `ids` in order, duplicates removed.
     pub fn new(ids: Vec<String>) -> Result<Self> {
-        Ok(Self::with_registry(
+        Ok(Self::with_host(
             ids,
-            Box::new(WinRegistry),
+            Host::real(),
             Journal::default_path()?,
             current_build(),
         ))
     }
 
-    pub fn with_registry(
-        ids: Vec<String>,
-        reg: Box<dyn Registry + Send>,
-        journal_path: PathBuf,
-        build: u32,
-    ) -> Self {
+    pub fn with_host(ids: Vec<String>, host: Host, journal_path: PathBuf, build: u32) -> Self {
         let mut seen = BTreeSet::new();
         let ids = ids
             .into_iter()
@@ -481,10 +728,17 @@ impl SettingsRestore {
             .collect();
         SettingsRestore {
             ids,
-            reg,
+            host,
             journal_path,
             build,
+            title: "Apply settings".into(),
         }
+    }
+
+    /// The step's title, e.g. "Apply optimizations".
+    pub fn titled(mut self, title: &str) -> Self {
+        self.title = title.into();
+        self
     }
 
     /// Wanted settings from the backup plus the profile's `tweaks.enable`.
@@ -500,10 +754,11 @@ impl SettingsRestore {
             .map(|id| match find(id) {
                 None => Plan::Unknown(id.clone()),
                 Some(t) if !t.applies_to(self.build) => Plan::WrongBuild(t),
-                Some(t) if t.state(self.reg.as_ref()).ok() == Some(TweakState::On) => {
-                    Plan::AlreadyOn(t)
-                }
-                Some(t) => Plan::Apply(t),
+                Some(t) => match t.unavailable(&self.host) {
+                    Some(why) => Plan::Unavailable(t, why),
+                    None if t.state(&self.host).ok() == Some(TweakState::On) => Plan::AlreadyOn(t),
+                    None => Plan::Apply(t),
+                },
             })
             .collect()
     }
@@ -511,23 +766,19 @@ impl SettingsRestore {
 
 impl Step for SettingsRestore {
     fn title(&self) -> String {
-        "Apply settings".into()
+        self.title.clone()
     }
 
     fn preview(&mut self) -> Result<Preview> {
         let plan = self.plan();
         let mut to_apply = 0;
-        let items = plan
-            .iter()
-            .map(|p| match p {
+        let mut items = Vec::new();
+        for p in &plan {
+            items.push(match p {
                 Plan::Apply(t) => {
                     to_apply += 1;
-                    PreviewItem::new(
-                        ItemKind::Change,
-                        &t.name,
-                        t.describe_change(self.reg.as_ref()),
-                    )
-                    .admin(t.needs_admin())
+                    PreviewItem::new(ItemKind::Change, &t.name, t.describe_change(&self.host))
+                        .admin(t.needs_admin())
                 }
                 Plan::AlreadyOn(t) => PreviewItem::new(ItemKind::Info, &t.name, "already on"),
                 Plan::WrongBuild(t) => PreviewItem::new(
@@ -535,13 +786,19 @@ impl Step for SettingsRestore {
                     &t.name,
                     "not for this Windows version; skipped",
                 ),
+                Plan::Unavailable(t, why) => PreviewItem::new(ItemKind::Info, &t.name, why),
                 Plan::Unknown(id) => PreviewItem::new(
                     ItemKind::Warning,
                     id,
                     "this version of NewGame+ doesn't know this setting; skipped",
                 ),
-            })
-            .collect();
+            });
+            if let Plan::Apply(t) = p
+                && let Some(w) = &t.warning
+            {
+                items.push(PreviewItem::new(ItemKind::Warning, &t.name, w));
+            }
+        }
         Ok(Preview {
             summary: format!(
                 "Turn on {} · each one can be undone",
@@ -566,7 +823,7 @@ impl Step for SettingsRestore {
                 admin.push(t);
                 continue;
             }
-            match apply(self.reg.as_mut(), &mut journal, t) {
+            match apply(&mut self.host, &mut journal, t) {
                 Ok(()) => {
                     ctx.log(format!("applied {}", t.id));
                     done += 1;
@@ -624,29 +881,28 @@ impl Step for SettingsRestore {
 pub struct SettingsUndo {
     /// `None`: everything in the journal.
     ids: Option<Vec<String>>,
-    reg: Box<dyn Registry + Send>,
+    host: Host,
     journal_path: PathBuf,
+    title: String,
 }
 
 impl SettingsUndo {
     pub fn new(ids: Option<Vec<String>>) -> Result<Self> {
-        Ok(Self::with_registry(
-            ids,
-            Box::new(WinRegistry),
-            Journal::default_path()?,
-        ))
+        Ok(Self::with_host(ids, Host::real(), Journal::default_path()?))
     }
 
-    pub fn with_registry(
-        ids: Option<Vec<String>>,
-        reg: Box<dyn Registry + Send>,
-        journal_path: PathBuf,
-    ) -> Self {
+    pub fn with_host(ids: Option<Vec<String>>, host: Host, journal_path: PathBuf) -> Self {
         SettingsUndo {
             ids,
-            reg,
+            host,
             journal_path,
+            title: "Undo settings".into(),
         }
+    }
+
+    pub fn titled(mut self, title: &str) -> Self {
+        self.title = title.into();
+        self
     }
 
     /// Whether anything can be undone at all.
@@ -684,10 +940,6 @@ impl SettingsUndo {
     }
 }
 
-fn entry_needs_admin(entry: &AppliedTweak) -> bool {
-    entry.previous.iter().any(|p| p.hive.needs_admin())
-}
-
 fn entry_name(entry: &AppliedTweak) -> String {
     find(&entry.id)
         .map(|t| t.name.clone())
@@ -696,7 +948,7 @@ fn entry_name(entry: &AppliedTweak) -> String {
 
 impl Step for SettingsUndo {
     fn title(&self) -> String {
-        "Undo settings".into()
+        self.title.clone()
     }
 
     fn preview(&mut self) -> Result<Preview> {
@@ -710,7 +962,7 @@ impl Step for SettingsUndo {
                     entry_name(e),
                     format!("back to how it was before {when}"),
                 )
-                .admin(entry_needs_admin(e))
+                .admin(e.needs_admin())
             })
             .collect();
         items.extend(missing.iter().map(|id| {
@@ -747,11 +999,11 @@ impl Step for SettingsUndo {
                 i as f32 / total as f32,
                 format!("Undoing {}…", entry_name(entry)),
             );
-            if entry_needs_admin(entry) && !crate::elevate::is_elevated() {
+            if entry.needs_admin() && !crate::elevate::is_elevated() {
                 admin.push(entry.id.clone());
                 continue;
             }
-            match undo(self.reg.as_mut(), &mut journal, &entry.id) {
+            match undo(&mut self.host, &mut journal, &entry.id) {
                 Ok(_) => {
                     done += 1;
                     ctx.log(format!("undid {}", entry.id));
@@ -894,38 +1146,52 @@ on = 1
         assert!(parse_catalog(text).is_err());
     }
 
+    fn host(reg: FakeRegistry) -> Host {
+        Host::with_registry(reg)
+    }
+
+    fn ctx_run(step: &mut dyn Step) -> StepReport {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let log = crate::job::JobLog::none();
+        let ctx = StepContext::new(0, &tx, &cancel, &log);
+        step.run(&ctx).unwrap()
+    }
+
     #[test]
     fn apply_and_undo_restore_exact_values() {
         let t = find("show_file_extensions").unwrap();
-        let mut reg =
+        let reg =
             FakeRegistry::new().with(Hive::CurrentUser, ADV, "HideFileExt", RegData::Dword(1));
         let before = reg.clone();
+        let mut h = host(reg);
         let mut journal = Journal::default();
 
-        assert_eq!(t.state(&reg).unwrap(), TweakState::Off);
-        apply(&mut reg, &mut journal, t).unwrap();
-        assert_eq!(t.state(&reg).unwrap(), TweakState::On);
+        assert_eq!(t.state(&h).unwrap(), TweakState::Off);
+        apply(&mut h, &mut journal, t).unwrap();
+        assert_eq!(t.state(&h).unwrap(), TweakState::On);
         assert_eq!(journal.ids(), ["show_file_extensions"]);
 
-        assert!(undo(&mut reg, &mut journal, "show_file_extensions").unwrap());
-        assert_eq!(reg, before);
+        assert!(undo(&mut h, &mut journal, "show_file_extensions").unwrap());
+        assert_eq!(h.fake_reg(), &before);
         assert!(journal.applied.is_empty());
-        assert!(!undo(&mut reg, &mut journal, "show_file_extensions").unwrap());
+        assert!(!undo(&mut h, &mut journal, "show_file_extensions").unwrap());
     }
 
     #[test]
     fn undo_removes_values_and_keys_that_did_not_exist() {
         let t = find("classic_context_menu").unwrap();
-        let mut reg = FakeRegistry::new().with(
+        let reg = FakeRegistry::new().with(
             Hive::CurrentUser,
             r"Software\Classes\CLSID",
             "",
             RegData::String("x".into()),
         );
         let before = reg.clone();
+        let mut h = host(reg);
         let mut journal = Journal::default();
-        apply(&mut reg, &mut journal, t).unwrap();
-        assert_eq!(t.state(&reg).unwrap(), TweakState::On);
+        apply(&mut h, &mut journal, t).unwrap();
+        assert_eq!(t.state(&h).unwrap(), TweakState::On);
         let created: Vec<&str> = journal.applied[0]
             .created_keys
             .iter()
@@ -936,22 +1202,26 @@ on = 1
             2,
             "the CLSID key and InprocServer32: {created:?}"
         );
-        undo(&mut reg, &mut journal, &t.id).unwrap();
-        assert_eq!(reg, before, "both new keys are gone, CLSID itself stays");
+        undo(&mut h, &mut journal, &t.id).unwrap();
+        assert_eq!(
+            h.fake_reg(),
+            &before,
+            "both new keys are gone, CLSID itself stays"
+        );
     }
 
     #[test]
     fn applying_twice_keeps_the_original_values() {
         let t = find("taskbar_left").unwrap();
-        let mut reg =
-            FakeRegistry::new().with(Hive::CurrentUser, ADV, "TaskbarAl", RegData::Dword(1));
+        let mut h =
+            host(FakeRegistry::new().with(Hive::CurrentUser, ADV, "TaskbarAl", RegData::Dword(1)));
         let mut journal = Journal::default();
-        apply(&mut reg, &mut journal, t).unwrap();
-        apply(&mut reg, &mut journal, t).unwrap();
+        apply(&mut h, &mut journal, t).unwrap();
+        apply(&mut h, &mut journal, t).unwrap();
         assert_eq!(journal.applied.len(), 1);
-        undo(&mut reg, &mut journal, &t.id).unwrap();
+        undo(&mut h, &mut journal, &t.id).unwrap();
         assert_eq!(
-            reg.get(Hive::CurrentUser, ADV, "TaskbarAl").unwrap(),
+            h.reg.get(Hive::CurrentUser, ADV, "TaskbarAl").unwrap(),
             Some(RegData::Dword(1))
         );
     }
@@ -959,26 +1229,32 @@ on = 1
     #[test]
     fn partly_on_and_build_limits() {
         let t = find("dark_mode").unwrap();
-        let reg = FakeRegistry::new().with(
+        let h = host(FakeRegistry::new().with(
             Hive::CurrentUser,
             r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "AppsUseLightTheme",
             RegData::Dword(0),
-        );
-        assert_eq!(t.state(&reg).unwrap(), TweakState::Partly);
+        ));
+        assert_eq!(t.state(&h).unwrap(), TweakState::Partly);
         assert!(t.applies_to(26100));
         assert!(!t.applies_to(19045), "Windows 10 build");
     }
 
     #[test]
-    fn detects_settings_to_carry_over() {
-        let reg = FakeRegistry::new()
-            .with(Hive::CurrentUser, ADV, "HideFileExt", RegData::Dword(0))
-            .with(Hive::CurrentUser, ADV, "TaskbarAl", RegData::Dword(1));
-        let ids: Vec<&str> = detect_on(&reg, 26100)
-            .iter()
-            .map(|t| t.id.as_str())
-            .collect();
+    fn detects_personal_settings_to_carry_over() {
+        let h = host(
+            FakeRegistry::new()
+                .with(Hive::CurrentUser, ADV, "HideFileExt", RegData::Dword(0))
+                .with(Hive::CurrentUser, ADV, "TaskbarAl", RegData::Dword(1))
+                // An optimization that is on: not carried over as a setting.
+                .with(
+                    Hive::CurrentUser,
+                    r"Software\Policies\Microsoft\Windows\CloudContent",
+                    "DisableTailoredExperiencesWithDiagnosticData",
+                    RegData::Dword(1),
+                ),
+        );
+        let ids: Vec<&str> = detect_on(&h, 26100).iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["show_file_extensions"]);
     }
 
@@ -986,14 +1262,15 @@ on = 1
     fn journal_roundtrips_through_toml() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("j.toml");
-        let mut reg = FakeRegistry::new();
+        let mut h = Host::fake();
         let mut journal = Journal::default();
         apply(
-            &mut reg,
+            &mut h,
             &mut journal,
             find("explorer_opens_this_pc").unwrap(),
         )
         .unwrap();
+        apply(&mut h, &mut journal, find("high_performance").unwrap()).unwrap();
         journal.save(&path).unwrap();
         let loaded = Journal::load(&path).unwrap();
         assert_eq!(loaded, journal);
@@ -1001,6 +1278,81 @@ on = 1
             loaded.applied[0].previous[0].data, None,
             "value didn't exist"
         );
+        assert_eq!(
+            loaded.applied[1].previous_power.as_deref(),
+            Some(crate::host::BALANCED)
+        );
+    }
+
+    #[test]
+    fn power_plan_apply_and_undo() {
+        let t = find("high_performance").unwrap();
+        let mut h = Host::fake();
+        let mut journal = Journal::default();
+        assert_eq!(t.state(&h).unwrap(), TweakState::Off);
+        assert_eq!(t.describe_change(&h), "Balanced → High performance");
+        apply(&mut h, &mut journal, t).unwrap();
+        assert_eq!(h.fake_power().active, crate::host::HIGH_PERFORMANCE);
+        undo(&mut h, &mut journal, &t.id).unwrap();
+        assert_eq!(h.fake_power().active, crate::host::BALANCED);
+    }
+
+    #[test]
+    fn power_plan_is_skipped_on_laptops_and_when_missing() {
+        let t = find("high_performance").unwrap();
+        let mut h = Host::fake();
+        h.is_laptop = true;
+        assert!(t.unavailable(&h).unwrap().contains("laptops"));
+        let mut h = Host::fake();
+        h.power = Box::new(crate::host::FakePower {
+            plans: vec![crate::host::PowerPlan {
+                guid: crate::host::BALANCED.into(),
+                name: "Balanced".into(),
+            }],
+            active: crate::host::BALANCED.into(),
+        });
+        assert!(
+            t.unavailable(&h).is_some(),
+            "Modern Standby PCs only have Balanced"
+        );
+    }
+
+    #[test]
+    fn service_apply_and_undo() {
+        let t = find("diagtrack_off").unwrap();
+        let mut h = Host::fake();
+        assert!(t.unavailable(&h).is_some(), "no such service yet");
+        h.services =
+            Box::new(crate::host::FakeServices::default().with("DiagTrack", StartMode::Automatic));
+        assert!(t.unavailable(&h).is_none());
+        assert!(t.needs_admin());
+        assert_eq!(t.describe_change(&h), "DiagTrack: Automatic → Disabled");
+        let mut journal = Journal::default();
+        apply(&mut h, &mut journal, t).unwrap();
+        assert_eq!(
+            h.services.start_mode("DiagTrack").unwrap(),
+            Some(StartMode::Disabled)
+        );
+        assert!(journal.applied[0].needs_admin());
+        undo(&mut h, &mut journal, &t.id).unwrap();
+        assert_eq!(
+            h.services.start_mode("diagtrack").unwrap(),
+            Some(StartMode::Automatic)
+        );
+    }
+
+    #[test]
+    fn presets_nest() {
+        assert!(Preset::Light.includes(Preset::Light));
+        assert!(!Preset::Light.includes(Preset::Recommended));
+        assert!(Preset::Recommended.includes(Preset::Light));
+        assert!(!Preset::Recommended.includes(Preset::Custom));
+        assert!(Preset::Custom.includes(Preset::Recommended));
+        assert!(
+            !Preset::Custom.includes(Preset::Custom),
+            "custom-only stays unticked"
+        );
+        assert_eq!(Preset::from_name(" Recommended"), Some(Preset::Recommended));
     }
 
     #[test]
@@ -1009,14 +1361,14 @@ on = 1
         let journal_path = dir.path().join("j.toml");
         let reg =
             FakeRegistry::new().with(Hive::CurrentUser, ADV, "HideFileExt", RegData::Dword(0));
-        let mut step = SettingsRestore::with_registry(
+        let mut step = SettingsRestore::with_host(
             vec![
                 "show_file_extensions".into(),
                 "taskbar_left".into(),
                 "no_such_tweak".into(),
                 "taskbar_left".into(),
             ],
-            Box::new(reg),
+            host(reg),
             journal_path.clone(),
             26100,
         );
@@ -1025,11 +1377,7 @@ on = 1
         assert_eq!(kinds, [ItemKind::Info, ItemKind::Change, ItemKind::Warning]);
         assert!(preview.items[1].detail.contains("not set → 0"));
 
-        let (tx, _rx) = std::sync::mpsc::channel();
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let log = crate::job::JobLog::none();
-        let ctx = StepContext::new(0, &tx, &cancel, &log);
-        let report = step.run(&ctx).unwrap();
+        let report = ctx_run(&mut step);
         assert_eq!(report.summary, "1 setting turned on");
         assert_eq!(
             Journal::load(&journal_path).unwrap().ids(),
@@ -1038,23 +1386,44 @@ on = 1
     }
 
     #[test]
+    fn restore_step_shows_warnings_and_skips_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = Host::fake();
+        h.is_laptop = true;
+        let mut step = SettingsRestore::with_host(
+            vec!["high_performance".into(), "recall_off".into()],
+            h,
+            dir.path().join("j.toml"),
+            26100,
+        )
+        .titled("Apply optimizations");
+        assert_eq!(step.title(), "Apply optimizations");
+        let preview = step.preview().unwrap();
+        let kinds: Vec<ItemKind> = preview.items.iter().map(|i| i.kind).collect();
+        assert_eq!(
+            kinds,
+            [ItemKind::Info, ItemKind::Change, ItemKind::Warning],
+            "laptop skip, Recall change plus its warning"
+        );
+    }
+
+    #[test]
     fn undo_step_previews_and_empties_the_journal() {
         let dir = tempfile::tempdir().unwrap();
         let journal_path = dir.path().join("j.toml");
-        let mut reg =
-            FakeRegistry::new().with(Hive::CurrentUser, ADV, "HideFileExt", RegData::Dword(1));
+        let mut h = host(FakeRegistry::new().with(
+            Hive::CurrentUser,
+            ADV,
+            "HideFileExt",
+            RegData::Dword(1),
+        ));
         let mut journal = Journal::default();
-        apply(
-            &mut reg,
-            &mut journal,
-            find("show_file_extensions").unwrap(),
-        )
-        .unwrap();
+        apply(&mut h, &mut journal, find("show_file_extensions").unwrap()).unwrap();
         journal.save(&journal_path).unwrap();
 
-        let mut step = SettingsUndo::with_registry(
+        let mut step = SettingsUndo::with_host(
             Some(vec!["SHOW_FILE_EXTENSIONS".into(), "dark_mode".into()]),
-            Box::new(reg),
+            h,
             journal_path.clone(),
         );
         let preview = step.preview().unwrap();
@@ -1062,17 +1431,12 @@ on = 1
         assert_eq!(kinds, [ItemKind::Change, ItemKind::Info]);
         assert_eq!(preview.summary, "Undo 1 setting");
 
-        let (tx, _rx) = std::sync::mpsc::channel();
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let log = crate::job::JobLog::none();
-        let ctx = StepContext::new(0, &tx, &cancel, &log);
-        let report = step.run(&ctx).unwrap();
+        let report = ctx_run(&mut step);
         assert_eq!(report.summary, "1 setting undone");
         assert!(Journal::load(&journal_path).unwrap().applied.is_empty());
 
         // Undo all with an empty journal: a harmless preview.
-        let mut step =
-            SettingsUndo::with_registry(None, Box::new(FakeRegistry::new()), journal_path);
+        let mut step = SettingsUndo::with_host(None, Host::fake(), journal_path);
         assert_eq!(step.preview().unwrap().items[0].label, "Nothing to undo");
     }
 }

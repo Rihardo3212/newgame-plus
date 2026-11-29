@@ -51,7 +51,7 @@ impl Part {
     pub fn available(self) -> bool {
         matches!(
             self,
-            Part::Apps | Part::Saves | Part::Folders | Part::Settings
+            Part::Apps | Part::Saves | Part::Folders | Part::Settings | Part::Debloat
         )
     }
 }
@@ -182,6 +182,8 @@ pub struct RestoreOptions {
     pub skip_folders: Vec<String>,
     /// What to do with files that already exist and differ.
     pub conflict: crate::folders::Conflict,
+    /// Debloat & Optimize choices; `None` uses the profile's preset.
+    pub optimize: Option<crate::optimize::OptimizeChoice>,
 }
 
 impl RestoreOptions {
@@ -193,12 +195,15 @@ impl RestoreOptions {
             skip_apps: Vec::new(),
             skip_folders: Vec::new(),
             conflict: Default::default(),
+            optimize: None,
         }
     }
 }
 
-/// Steps for "After reset", in the order from PLAN.md:
-/// restore point → apps → saves → folders → settings → debloat → snapshot.
+/// Steps for "After reset": apps → saves → folders → settings → restore
+/// point → debloat. The restore point sits right before Debloat & Optimize
+/// (the only part that changes Windows itself), so if it fails only that part
+/// is skipped.
 pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
     let mut steps: Vec<Box<dyn Step>> = Vec::new();
     if opts.parts.contains(&Part::Apps) {
@@ -240,6 +245,13 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
         if !ids.is_empty() {
             steps.push(Box::new(crate::tweaks::SettingsRestore::new(ids)?));
         }
+    }
+    if opts.parts.contains(&Part::Debloat) {
+        let choice = match &opts.optimize {
+            Some(c) => c.clone(),
+            None => crate::optimize::OptimizeChoice::from_profile(&opts.profile.optimize),
+        };
+        steps.extend(choice.steps()?);
     }
     Ok(steps)
 }

@@ -246,11 +246,15 @@ impl SystemDisk {
 }
 
 pub fn system_disk() -> Result<SystemDisk> {
-    process::powershell_json(
+    let disks: Vec<SystemDisk> = process::powershell_json(
         "$p = Get-Partition -DriveLetter ($env:SystemDrive.TrimEnd(':'))
          $d = Get-Disk -Number $p.DiskNumber
          [pscustomobject]@{ model = \"$($d.FriendlyName)\"; size = [uint64]$d.Size; number = [uint32]$d.Number; bus = \"$($d.BusType)\" }",
-    )
+    )?;
+    disks
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::msg("could not find the disk Windows is on"))
 }
 
 /// `C:\Windows.old` from the previous install, if it's there.
@@ -304,6 +308,13 @@ mod tests {
         let l = links();
         assert!(l.windows_download.starts_with("https://www.microsoft.com/"));
         assert!(l.recovery_settings.starts_with("ms-settings:"));
+    }
+
+    #[test]
+    fn finds_the_windows_disk() {
+        // Read-only query of this PC.
+        let disk = system_disk().unwrap();
+        assert!(disk.size > 0);
     }
 
     #[test]

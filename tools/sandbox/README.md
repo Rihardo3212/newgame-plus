@@ -72,3 +72,34 @@ After a backup, **Continue** opens *Ready to reset*. Copy a Windows 11 ISO
 into `%TEMP%\NewGamePlus-sandbox\backup` first and it is found on B:.
 **Mount & start setup** mounts it and starts Windows setup; close setup
 before it gets to installing. The sandbox can't reinstall itself.
+
+### Debloat & Optimize
+
+This changes Windows itself, so test it here or in a VM, never on your own
+PC. Windows Sandbox has no Store and very few preinstalled apps, so app
+removal is best tested on a fresh VM; the settings, power plan, restore
+point and Undo all work in the sandbox too.
+
+1. Open **Debloat & Optimize**. Each card shows what would change
+   (current → new); things that are already on or don't apply are greyed out.
+2. Pick **Recommended**, then **Preview**. The first step is the restore
+   point; Windows asks for admin permission once for the steps with a shield.
+3. Apply. Check that:
+   - a restore point named "NewGame+ before optimizing" exists
+     (`Get-ComputerRestorePoint` in an admin PowerShell; the sandbox may not
+     support System Restore, in which case the job stops there and nothing
+     else changes, which is the expected behaviour),
+   - the power plan is High performance on a desktop (`powercfg /list`),
+   - the policies are set (`reg query HKLM\Software\Policies\Microsoft\Windows\DataCollection`),
+   - removed apps are gone for the user and for new users
+     (`Get-AppxPackage`, `Get-AppxProvisionedPackage -Online`).
+4. **Undo all**: optimizations go back, removed apps are reinstalled from the
+   Store, and your own settings (dark mode and so on) stay.
+
+The command line does the same:
+
+```powershell
+B:\NewGamePlus\ngplus.exe optimize --preset recommended --preview
+B:\NewGamePlus\ngplus.exe optimize --preset recommended
+B:\NewGamePlus\ngplus.exe optimize --undo-all
+```

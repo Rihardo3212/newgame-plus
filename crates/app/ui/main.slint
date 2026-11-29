@@ -9,8 +9,9 @@ import { AppState, JobState } from "state.slint";
 import { BeforeScreen, BeforeState } from "before.slint";
 import { AfterScreen, AfterState } from "after.slint";
 import { ReadyState } from "ready.slint";
+import { DebloatScreen, DebloatState, OptGroup, OptRow } from "debloat.slint";
 
-export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState }
+export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow }
 
 export component AppWindow inherits Window {
     in-out property <Screen> current-screen: Screen.home;
@@ -64,19 +65,8 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if root.current-screen == Screen.debloat: PlaceholderScreen {
-                    eyebrow: @tr("DEBLOAT & OPTIMIZE");
-                    title: @tr("Pick your difficulty");
-                    subtitle: @tr("Every change is shown first and can be undone.");
-                    phase: @tr("Coming in phase 4");
-                    planned: [
-                        @tr("Presets: Light, Recommended or Custom"),
-                        @tr("Remove preinstalled apps (the Store, App Installer and Windows Security are protected)"),
-                        @tr("Turn off ads, tips, Bing in Start search, Copilot and Recall"),
-                        @tr("Game Mode, a better power plan on desktops, fewer background apps"),
-                        @tr("Preview of every change, a restore point first, and Undo all"),
-                    ];
-                    back => {
+                if root.current-screen == Screen.debloat: DebloatScreen {
+                    go-home => {
                         root.current-screen = Screen.home;
                     }
                 }

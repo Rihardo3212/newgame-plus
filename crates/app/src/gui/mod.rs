@@ -5,6 +5,7 @@
 
 mod after;
 mod before;
+mod debloat;
 mod jobrun;
 mod ready;
 mod util;
@@ -28,6 +29,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
     before::init(&ui);
     after::init(&ui);
     ready::init(&ui);
+    debloat::init(&ui);
     refresh_home(&ui);
 
     let weak = ui.as_weak();
@@ -38,6 +40,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
             Screen::Home => refresh_home(&ui),
             Screen::BeforeReset => before::on_enter(&ui),
             Screen::AfterReset => after::on_enter(&ui),
+            Screen::Debloat => debloat::on_enter(&ui),
             _ => {}
         }
     });

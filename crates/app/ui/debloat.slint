@@ -1,0 +1,356 @@
+import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+import { Badge, BusyLine, Card, CardTitle, Check, Footer, JobView, MutedText, Notice, PageHeader, PreviewList, PrimaryButton, SecondaryButton } from "components.slint";
+import { PreviewSection } from "state.slint";
+
+export struct OptRow {
+    id: string,
+    label: string,
+    // "Balanced → High performance", "already on", "not installed" ...
+    detail: string,
+    checked: bool,
+    enabled: bool,
+    admin: bool,
+    warn: string,
+}
+
+export struct OptGroup {
+    title: string,
+    count: string,
+    note: string,
+    rows: [OptRow],
+}
+
+export global DebloatState {
+    // 0 = choose, 1 = preview, 2 = running / done
+    in-out property <int> stage;
+    in-out property <int> preset-index: 1;
+    in-out property <bool> loading;
+    in-out property <string> error;
+    in-out property <[OptGroup]> groups;
+    in-out property <int> change-count;
+    in-out property <bool> can-undo;
+    // true while the preview / job is "Undo all".
+    in-out property <bool> undoing;
+    in-out property <bool> preparing;
+    in-out property <[PreviewSection]> preview;
+    callback set-preset(int);
+    callback toggle(int, int);
+    callback make-preview();
+    callback undo-all();
+    callback run();
+    callback finished();
+}
+
+component PresetCard inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> best;
+    callback clicked;
+    border-radius: Theme.radius-card;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : touch.has-hover ? Theme.border-control : Theme.border;
+    background: root.selected ? Theme.accent-tint : Theme.surface;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-label: root.title;
+    accessible-action-default => {
+        root.clicked();
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding: 18px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: root.selected ? 5px : 1.5px;
+                border-color: root.selected ? Theme.accent : Theme.border-control;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: root.title;
+                    font-family: Theme.font-heading;
+                    font-weight: 600;
+                    font-size: 18px;
+                    color: Theme.text;
+                }
+
+                if root.best: VerticalLayout {
+                    alignment: center;
+                    Badge {
+                        text: @tr("BEST");
+                    }
+                }
+            }
+
+            Text {
+                text: root.text;
+                color: root.selected ? Theme.text : Theme.text-muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component GroupCard inherits Card {
+    in property <OptGroup> group;
+    in property <int> index;
+    VerticalLayout {
+        padding: Theme.card-padding;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 12px;
+            CardTitle {
+                horizontal-stretch: 1;
+                text: root.group.title;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: root.group.count;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+
+        for row[r] in root.group.rows: VerticalLayout {
+            spacing: 2px;
+            HorizontalLayout {
+                spacing: 6px;
+                Check {
+                    horizontal-stretch: 1;
+                    text: row.label;
+                    checked: row.checked;
+                    enabled: row.enabled;
+                    box-size: 18px;
+                    toggled => {
+                        DebloatState.toggle(root.index, r);
+                    }
+                }
+
+                if row.admin: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        icon: IconPaths.shield;
+                        size: 14px;
+                        color: Theme.warning;
+                        thickness: 2px;
+                        accessible-role: image;
+                        accessible-label: @tr("Needs admin");
+                    }
+                }
+            }
+
+            if row.detail != "": HorizontalLayout {
+                padding-left: 28px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: row.detail;
+                    color: row.enabled ? Theme.accent-soft : Theme.text-muted;
+                    font-size: Theme.font-size-small;
+                    wrap: word-wrap;
+                }
+            }
+
+            if row.warn != "" && row.checked: HorizontalLayout {
+                padding-left: 28px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: row.warn;
+                    color: Theme.warning;
+                    font-size: Theme.font-size-small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.group.note != "": VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            Text {
+                text: root.group.note;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-tiny;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component DebloatScreen inherits VerticalLayout {
+    callback go-home;
+    padding-top: 40px;
+    padding-bottom: 32px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: 24px;
+
+    if DebloatState.stage == 0: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("DEBLOAT & OPTIMIZE");
+            title: @tr("Pick your difficulty");
+            subtitle: @tr("Every change is shown first and can be undone.");
+            stages: [@tr("Choose"), @tr("Preview"), @tr("Apply")];
+            stage: 0;
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            PresetCard {
+                horizontal-stretch: 1;
+                preferred-width: 100px;
+                title: @tr("Light");
+                text: @tr("Ads, tips and web search off. Nothing removed.");
+                selected: DebloatState.preset-index == 0;
+                clicked => {
+                    DebloatState.set-preset(0);
+                }
+            }
+
+            PresetCard {
+                horizontal-stretch: 1;
+                preferred-width: 100px;
+                title: @tr("Recommended");
+                text: @tr("Light, plus remove bloat apps, Copilot and Recall off, and a faster power plan.");
+                best: true;
+                selected: DebloatState.preset-index == 1;
+                clicked => {
+                    DebloatState.set-preset(1);
+                }
+            }
+
+            PresetCard {
+                horizontal-stretch: 1;
+                preferred-width: 100px;
+                title: @tr("Custom");
+                text: @tr("Choose every tweak and app yourself.");
+                selected: DebloatState.preset-index == 2;
+                clicked => {
+                    DebloatState.set-preset(2);
+                }
+            }
+        }
+
+        if DebloatState.loading: BusyLine {
+            text: @tr("Checking this PC…");
+        }
+
+        if DebloatState.error != "": Notice {
+            kind: "error";
+            title: DebloatState.error;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.card-gap;
+            alignment: stretch;
+            for group[g] in DebloatState.groups: VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 100px;
+                alignment: start;
+                GroupCard {
+                    group: group;
+                    index: g;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: @tr("A restore point is created first. Ticking a box switches to Custom.");
+            SecondaryButton {
+                text: @tr("Undo all");
+                enabled: DebloatState.can-undo && !DebloatState.loading;
+                clicked => {
+                    DebloatState.undo-all();
+                }
+            }
+
+            PrimaryButton {
+                text: DebloatState.change-count == 1 ? @tr("Preview 1 change") : @tr("Preview {} changes", DebloatState.change-count);
+                enabled: DebloatState.change-count > 0 && !DebloatState.loading;
+                clicked => {
+                    DebloatState.make-preview();
+                }
+            }
+        }
+    }
+
+    if DebloatState.stage == 1: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("DEBLOAT & OPTIMIZE");
+            title: DebloatState.undoing ? @tr("Undo everything") : @tr("Check what will happen");
+            subtitle: DebloatState.undoing ? @tr("Optimizations go back to how they were and removed apps are reinstalled. Your own settings stay.") : @tr("Nothing has changed yet.");
+            stages: [@tr("Choose"), @tr("Preview"), @tr("Apply")];
+            stage: 1;
+        }
+
+        if DebloatState.preparing: BusyLine {
+            text: @tr("Working out what will change…");
+        }
+
+        PreviewList {
+            sections: DebloatState.preview;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: @tr("Steps with a shield ask Windows for admin permission.");
+            SecondaryButton {
+                text: @tr("Back");
+                clicked => {
+                    DebloatState.stage = 0;
+                }
+            }
+
+            PrimaryButton {
+                text: DebloatState.undoing ? @tr("Undo now") : @tr("Apply now");
+                enabled: !DebloatState.preparing;
+                clicked => {
+                    DebloatState.run();
+                }
+            }
+        }
+    }
+
+    if DebloatState.stage == 2: JobView {
+        eyebrow: @tr("DEBLOAT & OPTIMIZE");
+        running-title: DebloatState.undoing ? @tr("Putting things back…") : @tr("Optimizing…");
+        done-title: DebloatState.undoing ? @tr("Back to how it was") : @tr("Leaner and faster");
+        finished-text: @tr("Done");
+        finished-clicked => {
+            DebloatState.finished();
+        }
+    }
+}

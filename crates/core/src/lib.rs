@@ -6,16 +6,20 @@
 
 pub mod apps;
 pub mod backup_dir;
+pub mod debloat;
 pub mod elevate;
 pub mod error;
 pub mod folders;
+pub mod host;
 pub mod job;
+pub mod optimize;
 pub mod paths;
 pub mod plan;
 pub mod process;
 pub mod profile;
 pub mod registry;
 pub mod reset_guide;
+pub mod restore_point;
 pub mod saves;
 pub mod settings;
 pub mod system;

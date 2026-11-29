@@ -8,15 +8,28 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::registry::{Registry, WinRegistry};
+use crate::host::Host;
 use crate::tweaks::{self, Journal};
 
 /// Something to do with admin rights.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
-    ApplyTweak { id: String },
-    UndoTweak { id: String },
+    ApplyTweak {
+        id: String,
+    },
+    UndoTweak {
+        id: String,
+    },
+    /// Turns System Restore on for the Windows drive if needed, then makes a
+    /// restore point.
+    CreateRestorePoint {
+        description: String,
+    },
+    /// Removes the provisioned copy of an app (see [`crate::debloat`]).
+    RemoveProvisionedApp {
+        id: String,
+    },
 }
 
 impl Action {
@@ -24,6 +37,8 @@ impl Action {
         match self {
             Action::ApplyTweak { id } => format!("apply {id}"),
             Action::UndoTweak { id } => format!("undo {id}"),
+            Action::CreateRestorePoint { .. } => "create a restore point".into(),
+            Action::RemoveProvisionedApp { id } => format!("remove {id} for new users"),
         }
     }
 }
@@ -62,29 +77,48 @@ pub fn is_elevated() -> bool {
 
 /// Does the actions. Used by the elevated process, and by tests with a fake
 /// registry.
-pub fn perform(reg: &mut dyn Registry, job: &ElevatedJob) -> Result<ElevatedResult> {
+pub fn perform(host: &mut Host, job: &ElevatedJob) -> Result<ElevatedResult> {
     let mut journal = Journal::load(&job.journal)?;
     let mut out = ElevatedResult::default();
     for action in &job.actions {
-        let result = match action {
+        let result: Result<String> = match action {
             Action::ApplyTweak { id } => match tweaks::find(id) {
-                Some(t) => tweaks::apply(reg, &mut journal, t),
+                Some(t) => tweaks::apply(host, &mut journal, t).map(|_| String::new()),
                 None => Err(Error::msg(format!("unknown setting {id}"))),
             },
-            Action::UndoTweak { id } => tweaks::undo(reg, &mut journal, id).and_then(|found| {
+            Action::UndoTweak { id } => tweaks::undo(host, &mut journal, id).and_then(|found| {
                 if found {
-                    Ok(())
+                    Ok(String::new())
                 } else {
                     Err(Error::msg(format!("{id} isn't in the undo list")))
                 }
             }),
+            Action::CreateRestorePoint { description } => {
+                crate::restore_point::create(description).map(|c| c.describe())
+            }
+            Action::RemoveProvisionedApp { id } => {
+                if crate::debloat::catalog().is_protected(id) {
+                    Err(Error::msg(format!("{id} is protected")))
+                } else {
+                    host.appx.remove_provisioned(id).map(|found| {
+                        if found {
+                            "removed".into()
+                        } else {
+                            "no provisioned copy".into()
+                        }
+                    })
+                }
+            }
         };
         // Save after every action, so undo information is never lost.
         journal.save(&job.journal)?;
         out.results.push(ActionResult {
             action: action.describe(),
             ok: result.is_ok(),
-            message: result.err().map(|e| e.to_string()).unwrap_or_default(),
+            message: match result {
+                Ok(m) => m,
+                Err(e) => e.to_string(),
+            },
         });
     }
     Ok(out)
@@ -93,7 +127,7 @@ pub fn perform(reg: &mut dyn Registry, job: &ElevatedJob) -> Result<ElevatedResu
 /// Entry point of `ngplus.exe run-elevated <job.toml>`.
 pub fn execute_job_file(path: &Path) -> Result<()> {
     let job: ElevatedJob = crate::error::read_toml(path)?;
-    let result = perform(&mut WinRegistry, &job)?;
+    let result = perform(&mut Host::real(), &job)?;
     crate::error::write_toml(&job.result, &result)
 }
 
@@ -139,7 +173,7 @@ pub fn run_elevated(actions: Vec<Action>, journal: &Path) -> Result<ElevatedResu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::{FakeRegistry, Hive, RegData};
+    use crate::registry::{Hive, RegData, Registry};
 
     #[test]
     fn job_file_roundtrip() {
@@ -175,17 +209,18 @@ mod tests {
                 },
             ],
         };
-        let mut reg = FakeRegistry::new();
-        let result = perform(&mut reg, &job).unwrap();
+        let mut host = Host::fake();
+        let result = perform(&mut host, &job).unwrap();
         let ok: Vec<bool> = result.results.iter().map(|r| r.ok).collect();
         assert_eq!(ok, [true, false, true, false]);
         assert_eq!(
-            reg.get(
-                Hive::CurrentUser,
-                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-                "TaskbarAl"
-            )
-            .unwrap(),
+            host.fake_reg()
+                .get(
+                    Hive::CurrentUser,
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                    "TaskbarAl"
+                )
+                .unwrap(),
             None::<RegData>
         );
         assert!(Journal::load(&job.journal).unwrap().applied.is_empty());

@@ -63,6 +63,10 @@ pub trait Registry {
     fn key_exists(&self, hive: Hive, key: &str) -> Result<bool>;
     /// Removes the key, but only if it has no values and no subkeys.
     fn delete_key_if_empty(&mut self, hive: Hive, key: &str) -> Result<()>;
+    /// Lets tests look at a fake after it was used through the trait.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
 }
 
 fn reg_error(action: &str, hive: Hive, key: &str, e: impl fmt::Display) -> Error {
@@ -218,6 +222,10 @@ impl FakeRegistry {
 }
 
 impl Registry for FakeRegistry {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn key_exists(&self, hive: Hive, key: &str) -> Result<bool> {
         Ok(self.keys.contains(&(hive, Self::norm(key))))
     }
