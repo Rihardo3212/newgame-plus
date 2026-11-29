@@ -24,6 +24,7 @@ fn sidebar_and_home_cards_navigate() {
         ("Before reset", Screen::BeforeReset),
         ("After reset", Screen::AfterReset),
         ("Debloat & Optimize", Screen::Debloat),
+        ("Drivers", Screen::Drivers),
         ("PC Health", Screen::Health),
         ("Home", Screen::Home),
     ];

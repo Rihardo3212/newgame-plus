@@ -1,0 +1,163 @@
+import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+import { BusyLine, Card, CardTitle, Footer, MutedText, Notice, PageHeader, SecondaryButton } from "components.slint";
+
+export struct HwRow {
+    label: string,
+    value: string,
+}
+
+export struct DriverRow {
+    // "First", "Graphics", "Chipset", "Motherboard", "PC maker"
+    component: string,
+    title: string,
+    device: string,
+    detail: string,
+    url: string,
+    urgent: bool,
+}
+
+export global DriversState {
+    in-out property <bool> loading;
+    in-out property <string> error;
+    in-out property <[HwRow]> hardware;
+    in-out property <[DriverRow]> suggestions;
+    callback open(string);
+    callback refresh();
+}
+
+component SuggestionCard inherits Card {
+    in property <DriverRow> data;
+    outline: root.data.urgent ? Theme.warning-border : Theme.border;
+    HorizontalLayout {
+        padding: 18px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: root.data.component;
+                color: root.data.urgent ? Theme.warning : Theme.accent;
+                font-size: Theme.font-size-tiny;
+                font-weight: 600;
+            }
+
+            Text {
+                text: root.data.title;
+                color: Theme.text;
+                font-family: Theme.font-heading;
+                font-size: 17px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.data.device != "": Text {
+                text: root.data.device;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: root.data.detail;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            SecondaryButton {
+                text: @tr("Open");
+                accessible-label: @tr("Open {}", root.data.title);
+                clicked => {
+                    DriversState.open(root.data.url);
+                }
+            }
+        }
+    }
+}
+
+export component DriversScreen inherits VerticalLayout {
+    padding-top: 40px;
+    padding-bottom: 32px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: 24px;
+
+    PageHeader {
+        eyebrow: @tr("DRIVERS");
+        title: @tr("Get the right drivers");
+        subtitle: @tr("NewGame+ finds your hardware and opens the right download pages. It never installs drivers by itself.");
+        stages: [];
+        stage: 0;
+    }
+
+    if DriversState.loading: BusyLine {
+        text: @tr("Looking at your hardware…");
+    }
+
+    if DriversState.error != "": Notice {
+        kind: "error";
+        title: DriversState.error;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.card-gap;
+        alignment: stretch;
+
+        VerticalLayout {
+            horizontal-stretch: 3;
+            spacing: 12px;
+            alignment: start;
+            for row in DriversState.suggestions: SuggestionCard {
+                data: row;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 2;
+            min-width: 260px;
+            alignment: start;
+            Card {
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 12px;
+                    CardTitle {
+                        text: @tr("This PC");
+                    }
+
+                    for hw in DriversState.hardware: VerticalLayout {
+                        spacing: 2px;
+                        Text {
+                            text: hw.label;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-tiny;
+                        }
+
+                        Text {
+                            text: hw.value;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+    }
+
+    Footer {
+        text: @tr("Start with Windows Update; the pages on the left fill in what it misses.");
+        SecondaryButton {
+            text: @tr("Check again");
+            enabled: !DriversState.loading;
+            clicked => {
+                DriversState.refresh();
+            }
+        }
+    }
+}

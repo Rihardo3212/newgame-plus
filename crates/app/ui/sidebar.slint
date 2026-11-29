@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Icon, IconPaths } from "icons.slint";
 
-export enum Screen { home, before-reset, after-reset, debloat, health }
+export enum Screen { home, before-reset, after-reset, debloat, drivers, health }
 
 component NavItem inherits Rectangle {
     in property <string> label;
@@ -121,6 +121,12 @@ export component Sidebar inherits Rectangle {
             icon: IconPaths.lightning;
             active: root.current == Screen.debloat;
             clicked => { root.current = Screen.debloat; }
+        }
+        NavItem {
+            label: @tr("Drivers");
+            icon: IconPaths.chip;
+            active: root.current == Screen.drivers;
+            clicked => { root.current = Screen.drivers; }
         }
         NavItem {
             label: @tr("PC Health");

@@ -16,6 +16,7 @@ pub enum Part {
     Saves,
     Folders,
     Settings,
+    Drivers,
     Debloat,
     Snapshot,
 }
@@ -28,6 +29,7 @@ impl Part {
             Part::Saves => "saves",
             Part::Folders => "folders",
             Part::Settings => "settings",
+            Part::Drivers => "drivers",
             Part::Debloat => "debloat",
             Part::Snapshot => "snapshot",
         }
@@ -40,6 +42,7 @@ impl Part {
             Part::Saves,
             Part::Folders,
             Part::Settings,
+            Part::Drivers,
             Part::Debloat,
             Part::Snapshot,
         ]
@@ -51,7 +54,12 @@ impl Part {
     pub fn available(self) -> bool {
         matches!(
             self,
-            Part::Apps | Part::Saves | Part::Folders | Part::Settings | Part::Debloat
+            Part::Apps
+                | Part::Saves
+                | Part::Folders
+                | Part::Settings
+                | Part::Drivers
+                | Part::Debloat
         )
     }
 }
@@ -200,8 +208,8 @@ impl RestoreOptions {
     }
 }
 
-/// Steps for "After reset": apps → saves → folders → settings → restore
-/// point → debloat. The restore point sits right before Debloat & Optimize
+/// Steps for "After reset": apps → saves → folders → settings → driver
+/// suggestions → restore point → debloat. The restore point sits right before Debloat & Optimize
 /// (the only part that changes Windows itself), so if it fails only that part
 /// is skipped.
 pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
@@ -245,6 +253,9 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
         if !ids.is_empty() {
             steps.push(Box::new(crate::tweaks::SettingsRestore::new(ids)?));
         }
+    }
+    if opts.parts.contains(&Part::Drivers) {
+        steps.push(Box::new(crate::drivers::DriverSuggestions::new()));
     }
     if opts.parts.contains(&Part::Debloat) {
         let choice = match &opts.optimize {

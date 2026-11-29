@@ -7,9 +7,11 @@
 pub mod apps;
 pub mod backup_dir;
 pub mod debloat;
+pub mod drivers;
 pub mod elevate;
 pub mod error;
 pub mod folders;
+pub mod hardware;
 pub mod host;
 pub mod job;
 pub mod optimize;

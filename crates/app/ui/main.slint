@@ -10,8 +10,9 @@ import { BeforeScreen, BeforeState } from "before.slint";
 import { AfterScreen, AfterState } from "after.slint";
 import { ReadyState } from "ready.slint";
 import { DebloatScreen, DebloatState, OptGroup, OptRow } from "debloat.slint";
+import { DriversScreen, DriversState, DriverRow, HwRow } from "drivers.slint";
 
-export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow }
+export { Screen, AppState, JobState, BeforeState, AfterState, ReadyState, DebloatState, OptGroup, OptRow, DriversState, DriverRow, HwRow }
 
 export component AppWindow inherits Window {
     in-out property <Screen> current-screen: Screen.home;
@@ -70,6 +71,8 @@ export component AppWindow inherits Window {
                         root.current-screen = Screen.home;
                     }
                 }
+
+                if root.current-screen == Screen.drivers: DriversScreen { }
 
                 if root.current-screen == Screen.health: PlaceholderScreen {
                     eyebrow: @tr("PC HEALTH");

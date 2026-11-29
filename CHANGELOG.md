@@ -7,6 +7,23 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+### Added
+- **Drivers** screen (new sidebar item): shows the graphics cards,
+  processor, motherboard and PC model, and the right download pages to open:
+  Windows Update first, then the NVIDIA app, AMD Adrenalin or Intel Driver &
+  Support Assistant, AMD or Intel chipset drivers, and the motherboard or PC
+  maker's support page with the model to search for. NewGame+ only opens
+  the pages; it never installs drivers itself.
+- Graphics cards still on Windows' basic display driver are flagged, so the
+  missing driver is the first thing to fix after a reset.
+- After reset lists the driver pages at the end, in the "do these yourself"
+  list, with links (the new **Driver suggestions** card).
+- `ngplus drivers` prints the hardware and the pages on the command line.
+- The pages live in `data/drivers.toml`, so they're easy to fix when a maker
+  moves them.
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
@@ -134,7 +151,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.2.0...v0.3.0

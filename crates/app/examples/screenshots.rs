@@ -15,13 +15,14 @@ use slint::ComponentHandle;
 slint::include_modules!();
 
 /// (screen, file name, stage of the Before or After screen)
-const SCREENS: [(Screen, &str, i32); 7] = [
+const SCREENS: [(Screen, &str, i32); 8] = [
     (Screen::Home, "home", 0),
     (Screen::BeforeReset, "before-reset", 0),
     (Screen::BeforeReset, "ready-to-reset", 3),
     (Screen::AfterReset, "after-reset", 0),
     (Screen::AfterReset, "after-reset-choose", 1),
     (Screen::Debloat, "debloat-optimize", 0),
+    (Screen::Drivers, "drivers", 0),
     (Screen::Health, "pc-health", 0),
 ];
 
@@ -199,6 +200,12 @@ fn fill_demo(ui: &AppWindow) {
             "Only the ones not on yet are changed. Each one can be undone.",
         ),
         after_card(
+            "drivers",
+            "Driver suggestions",
+            "",
+            "Links to the right driver pages for this PC, listed at the end. Nothing is installed.",
+        ),
+        after_card(
             "debloat",
             "Debloat & optimize",
             "19 changes",
@@ -272,5 +279,57 @@ fn fill_demo(ui: &AppWindow) {
         ),
     ]));
     debloat.set_change_count(12);
+
+    let drivers = ui.global::<DriversState>();
+    let hw = |label: &str, value: &str| HwRow {
+        label: label.into(),
+        value: value.into(),
+    };
+    drivers.set_hardware(m(vec![
+        hw(
+            "Graphics",
+            "NVIDIA GeForce RTX 4070 · driver from 2026-10-01",
+        ),
+        hw("Processor", "Intel Core i5-14600K"),
+        hw("Motherboard", "MSI PRO Z790-A"),
+    ]));
+    let sug = |component: &str, title: &str, device: &str, detail: &str, urgent: bool| DriverRow {
+        component: component.into(),
+        title: title.into(),
+        device: device.into(),
+        detail: detail.into(),
+        url: SharedString::new(),
+        urgent,
+    };
+    drivers.set_suggestions(m(vec![
+        sug(
+            "First",
+            "Windows Update",
+            "",
+            "Run it first and install everything, including optional driver updates. It handles most drivers on its own.",
+            false,
+        ),
+        sug(
+            "Graphics",
+            "NVIDIA app",
+            "NVIDIA GeForce RTX 4070",
+            "Installs the latest GeForce driver and keeps it up to date.",
+            false,
+        ),
+        sug(
+            "Chipset",
+            "Intel Driver & Support Assistant",
+            "Intel Core i5-14600K",
+            "Checks Intel chipset, Wi-Fi and Bluetooth drivers.",
+            false,
+        ),
+        sug(
+            "Motherboard",
+            "MSI support",
+            "MSI PRO Z790-A",
+            "Search for \"PRO Z790-A\" for audio, network and Wi-Fi drivers.",
+            false,
+        ),
+    ]));
     debloat.set_can_undo(true);
 }

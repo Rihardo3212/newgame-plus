@@ -52,7 +52,7 @@ pub enum Command {
         /// Backup folder, e.g. D:\NewGamePlus. Found automatically if left out.
         #[arg(long)]
         from: Option<PathBuf>,
-        /// Only these parts, comma separated: apps,saves,folders,settings,debloat.
+        /// Only these parts, comma separated: apps,saves,folders,settings,drivers,debloat.
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
         #[arg(long)]
@@ -98,6 +98,8 @@ pub enum Command {
         #[arg(long, short)]
         yes: bool,
     },
+    /// Show this PC's hardware and the driver pages to open.
+    Drivers,
     /// Internal: runs an admin job file written by the non-admin app.
     #[command(hide = true)]
     RunElevated { job: PathBuf },
@@ -181,6 +183,7 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
                     Part::Saves,
                     Part::Folders,
                     Part::Settings,
+                    Part::Drivers,
                     Part::Debloat,
                     Part::Snapshot,
                 ],
@@ -230,6 +233,31 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             run_steps(steps, preview, yes, None, "optimize")
+        }
+        Command::Drivers => {
+            let hw = ngplus_core::hardware::detect()?;
+            for gpu in &hw.gpus {
+                let note = if gpu.basic_driver {
+                    " (no driver yet)"
+                } else {
+                    ""
+                };
+                println!("Graphics:    {}{note}", gpu.name);
+            }
+            println!("Processor:   {}", hw.cpu);
+            println!("Motherboard: {}", hw.board());
+            println!("PC:          {} {}", hw.pc_maker, hw.pc_model);
+            println!();
+            for s in ngplus_core::drivers::suggest(&hw) {
+                let urgent = if s.urgent { " [needed]" } else { "" };
+                println!("{}: {}{urgent}", s.component.label(), s.title);
+                if !s.device.is_empty() {
+                    println!("  for {}", s.device);
+                }
+                println!("  {}", s.detail);
+                println!("  {}", s.url);
+            }
+            Ok(ExitCode::SUCCESS)
         }
         Command::RunElevated { job } => {
             ngplus_core::elevate::execute_job_file(&job)?;

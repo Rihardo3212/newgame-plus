@@ -39,6 +39,7 @@ NewGame+ turns it into two steps:
 | 📁 | **Folders** | Any folders you pick, with exclude patterns; paths work for any username |
 | ⚙️ | **Settings** | Dark mode, file extensions, taskbar alignment and more, re-applied after the reset |
 | ⚡ | **Debloat & Optimize** | Light / Recommended / Custom presets: remove preinstalled apps, turn off ads, tips, Bing search, Copilot and Recall |
+| 🔧 | **Drivers** | Finds your graphics card, processor and motherboard and opens the right driver pages (after Windows Update) |
 | 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks) and cleans it up |
 | 🧭 | **Reset guide** | Walks you through reinstalling from an ISO, *Reset this PC* or a USB stick, with the right warnings |
 
@@ -72,8 +73,8 @@ It is a single portable `ngplus.exe`: put it on your backup drive and run it fro
 | 2 | Game saves with Ludusavi | ✅ Done (v0.3.0) |
 | 3 | Folders, settings tweaks with undo, reset guide | ✅ Done (v0.4.0) |
 | 4 | Debloat & Optimize presets, restore point, Undo all | ✅ Done (v0.5.0) |
-| 5 | Hardware detection and driver suggestions | ⏳ Next |
-| 6 | PC Health snapshots and cleanup | |
+| 5 | Hardware detection and driver suggestions | ✅ Done (v0.6.0) |
+| 6 | PC Health snapshots and cleanup | ⏳ Next |
 | 7 | Polish, in-app updater | |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
@@ -87,7 +88,8 @@ The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design
   <img src="docs/screenshots/after-reset-choose.png" width="410" alt="After reset: choose apps, saves, folders and settings to bring back">
 </p>
 <p align="center">
-  <img src="docs/screenshots/debloat-optimize.png" width="820" alt="Debloat & Optimize: Light, Recommended or Custom, with every change shown as current → new">
+  <img src="docs/screenshots/debloat-optimize.png" width="410" alt="Debloat & Optimize: Light, Recommended or Custom, with every change shown as current → new">
+  <img src="docs/screenshots/drivers.png" width="410" alt="Drivers: the detected hardware and the right download pages">
 </p>
 
 ## Command line
@@ -103,6 +105,7 @@ ngplus restore --only folders --replace-existing   # keep both when a file diffe
 ngplus undo --all --preview            # settings NewGame+ changed, back to before
 ngplus optimize --preset recommended --preview   # Debloat & Optimize on its own
 ngplus optimize --undo-all             # optimizations back, removed apps reinstalled
+ngplus drivers                         # your hardware and the driver pages to open
 ```
 
 The backup can't go on the Windows drive, because a reset wipes it.

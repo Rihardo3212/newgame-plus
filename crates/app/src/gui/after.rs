@@ -20,11 +20,12 @@ use super::util::{card, model, section, strings};
 use super::{jobrun, refresh_home};
 use crate::{AfterState, AppWindow, BackupRow, CheckRow, Screen};
 
-const CARDS: [(Part, &str); 6] = [
+const CARDS: [(Part, &str); 7] = [
     (Part::Apps, "Reinstall apps"),
     (Part::Saves, "Restore game saves"),
     (Part::Folders, "Restore folders"),
     (Part::Settings, "Apply settings"),
+    (Part::Drivers, "Driver suggestions"),
     (Part::Debloat, "Debloat & optimize"),
     (Part::Snapshot, "Take a health snapshot"),
 ];
@@ -34,7 +35,7 @@ struct After {
     selected: Option<usize>,
     saved: Option<Result<SavedApps, String>>,
     app_checked: Vec<bool>,
-    checked: [bool; 6],
+    checked: [bool; 7],
     profile: Profile,
     steps: Arc<Mutex<Vec<Box<dyn Step>>>>,
     searching: bool,
@@ -49,7 +50,7 @@ thread_local! {
         selected: None,
         saved: None,
         app_checked: Vec::new(),
-        checked: [true; 6],
+        checked: [true; 7],
         profile: Profile::built_in_default(),
         steps: Arc::new(Mutex::new(Vec::new())),
         searching: false,
@@ -386,6 +387,9 @@ fn render(ui: &AppWindow) {
                 }
                 if *part == Part::Settings {
                     settings_card(&mut c, s, found);
+                }
+                if *part == Part::Drivers {
+                    c.note = "Links to the right driver pages for this PC, listed at the end. Nothing is installed.".into();
                 }
                 if *part == Part::Debloat {
                     debloat_card(&mut c, s, preset);

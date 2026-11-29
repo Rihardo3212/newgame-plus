@@ -1,0 +1,116 @@
+# Where to get drivers, by hardware maker (PLAN.md 5.6).
+#
+# NewGame+ only opens these pages; it never downloads drivers itself.
+# Windows Update comes first: it installs most drivers on its own.
+#
+# Every URL was opened in a browser before it was added (2026-11-29).
+
+# Model names some makers leave as placeholders; then the motherboard is used.
+placeholder_models = [
+  "System Product Name",
+  "To be filled by O.E.M.",
+  "Default string",
+  "System Version",
+]
+
+[windows_update]
+title = "Windows Update"
+url = "ms-settings:windowsupdate"
+detail = "Run it first and install everything, including optional driver updates. It handles most drivers on its own."
+
+# Graphics cards, by PCI vendor ID (the VEN_xxxx part of the device ID).
+[[gpu]]
+vendor_id = "10DE"
+vendor = "NVIDIA"
+title = "NVIDIA app"
+url = "https://www.nvidia.com/en-us/software/nvidia-app/"
+detail = "Installs the latest GeForce driver and keeps it up to date."
+
+[[gpu]]
+vendor_id = "1002"
+vendor = "AMD"
+title = "AMD Software: Adrenalin Edition"
+url = "https://www.amd.com/en/support/download/drivers.html"
+detail = "Use the auto-detect tool, or pick Graphics and your card."
+
+[[gpu]]
+vendor_id = "8086"
+vendor = "Intel"
+title = "Intel Driver & Support Assistant"
+url = "https://www.intel.com/content/www/us/en/support/detect.html"
+detail = "Finds the right Intel graphics driver for this PC."
+
+# Processors, by the Manufacturer string Windows reports.
+[[cpu]]
+manufacturer = "AuthenticAMD"
+vendor = "AMD"
+title = "AMD chipset drivers"
+url = "https://www.amd.com/en/support/download/drivers.html"
+detail = "Pick Chipsets, then your motherboard's socket and chipset."
+
+[[cpu]]
+manufacturer = "GenuineIntel"
+vendor = "Intel"
+title = "Intel Driver & Support Assistant"
+url = "https://www.intel.com/content/www/us/en/support/detect.html"
+detail = "Checks Intel chipset, Wi-Fi and Bluetooth drivers."
+
+# Motherboard and PC makers. `names` are matched against the start of the
+# maker Windows reports (case doesn't matter). Brand-name PCs and laptops are
+# matched on the PC maker and model. `boards = true`: the maker also sells
+# motherboards, so on a desktop where PC and board maker are the same, it is
+# treated as self-built and the motherboard model is used.
+[[maker]]
+name = "ASUS"
+names = ["ASUSTeK", "ASUS"]
+boards = true
+url = "https://www.asus.com/support/download-center/"
+
+[[maker]]
+name = "Gigabyte"
+names = ["Gigabyte"]
+boards = true
+url = "https://www.gigabyte.com/Support"
+
+[[maker]]
+name = "MSI"
+names = ["Micro-Star", "MSI"]
+boards = true
+url = "https://www.msi.com/support/download"
+
+[[maker]]
+name = "ASRock"
+names = ["ASRock"]
+boards = true
+url = "https://www.asrock.com/support/index.asp"
+
+[[maker]]
+name = "Dell"
+names = ["Dell", "Alienware"]
+url = "https://www.dell.com/support/home/"
+
+[[maker]]
+name = "HP"
+names = ["HP", "Hewlett-Packard"]
+url = "https://support.hp.com/drivers"
+
+[[maker]]
+name = "Lenovo"
+names = ["Lenovo"]
+url = "https://pcsupport.lenovo.com/"
+
+[[maker]]
+name = "Acer"
+names = ["Acer"]
+url = "https://www.acer.com/us-en/support/drivers-and-manuals"
+
+[[maker]]
+name = "Microsoft Surface"
+names = ["Microsoft Corporation"]
+url = "https://support.microsoft.com/en-us/surface/drivers-firmware/download-drivers-and-firmware-for-surface"
+
+[[maker]]
+name = "Razer"
+names = ["Razer"]
+url = "https://mysupport.razer.com/"
+

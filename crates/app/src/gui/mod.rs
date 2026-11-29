@@ -6,6 +6,7 @@
 mod after;
 mod before;
 mod debloat;
+mod drivers;
 mod jobrun;
 mod ready;
 mod util;
@@ -30,6 +31,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
     after::init(&ui);
     ready::init(&ui);
     debloat::init(&ui);
+    drivers::init(&ui);
     refresh_home(&ui);
 
     let weak = ui.as_weak();
@@ -41,6 +43,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
             Screen::BeforeReset => before::on_enter(&ui),
             Screen::AfterReset => after::on_enter(&ui),
             Screen::Debloat => debloat::on_enter(&ui),
+            Screen::Drivers => drivers::on_enter(&ui),
             _ => {}
         }
     });
