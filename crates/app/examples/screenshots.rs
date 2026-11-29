@@ -10,6 +10,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use slint::ComponentHandle;
+
 slint::include_modules!();
 
 const SCREENS: [(Screen, &str); 5] = [
@@ -28,7 +30,9 @@ fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&out_dir)?;
 
     let ui = AppWindow::new()?;
-    ui.set_version(format!("v{}", ngplus_core::VERSION).into());
+    ui.global::<AppState>()
+        .set_version(format!("v{}", ngplus_core::VERSION).into());
+    fill_demo(&ui);
     ui.window().set_size(slint::LogicalSize::new(1200.0, 820.0));
     ui.show()?;
 
@@ -69,4 +73,56 @@ fn main() -> anyhow::Result<()> {
 
     slint::run_event_loop()?;
     Ok(())
+}
+
+/// Fills the screens with made-up example data, so the screenshots show
+/// something useful. None of this comes from the PC running the example.
+fn fill_demo(ui: &AppWindow) {
+    use slint::{ModelRc, SharedString, VecModel};
+    fn m<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
+        ModelRc::new(VecModel::from(v))
+    }
+    fn s(v: &[&str]) -> ModelRc<SharedString> {
+        m(v.iter().map(|x| SharedString::from(*x)).collect())
+    }
+    fn card(key: &str, title: &str, available: bool) -> CategoryCard {
+        CategoryCard {
+            key: key.into(),
+            title: title.into(),
+            available,
+            checked: true,
+            ..Default::default()
+        }
+    }
+
+    let app = ui.global::<AppState>();
+    app.set_last_backup(r"E:\NewGamePlus · 2 days ago".into());
+
+    let before = ui.global::<BeforeState>();
+    before.set_drive_names(s(&["E: · Games · 812 GB free of 1.8 TB"]));
+    before.set_drive_index(0);
+    before.set_target(r"Saved to E:\NewGamePlus".into());
+    let mut apps = card("apps", "Apps", true);
+    apps.count = "34 found".into();
+    apps.chips = s(&["Steam", "Discord", "Firefox", "VLC media player"]);
+    apps.more = "+28".into();
+    apps.note = "32 via winget · ".into();
+    apps.warn = "2 need a manual install".into();
+    before.set_categories(m(vec![
+        apps,
+        card("saves", "Game saves", false),
+        card("folders", "Folders", false),
+        card("settings", "Settings", false),
+    ]));
+    before.set_total(r"Everything goes to E:\NewGamePlus".into());
+    before.set_can_continue(true);
+
+    let after = ui.global::<AfterState>();
+    after.set_backups(m(vec![BackupRow {
+        path: r"E:\NewGamePlus".into(),
+        summary: "34 apps (2 manual)".into(),
+        when: "2 days ago".into(),
+        pc: "GAMING-PC · Windows 11 24H2".into(),
+    }]));
+    after.set_backup_index(0);
 }

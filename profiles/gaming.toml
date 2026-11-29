@@ -1,0 +1,33 @@
+# Example profile for a gaming PC: installs the usual launchers and chat
+# apps even if they weren't on the old PC, and uses the Recommended preset
+# with Game Mode and a faster power plan.
+
+name = "Gaming"
+description = "Steam, Discord and friends, game saves, and gaming-focused optimizations"
+
+[apps]
+use_winget_export = true
+extra = ["Valve.Steam", "Discord.Discord"]
+skip = []
+
+[saves]
+enabled = true
+
+[[folders]]
+name = "Documents"
+path = "%USERPROFILE%\\Documents"
+exclude = ["My Games\\**\\Cache", "**\\shadercache", "**\\node_modules"]
+
+[[folders]]
+name = "Videos"
+path = "%USERPROFILE%\\Videos"
+exclude = []
+
+[tweaks]
+enable = ["dark_mode", "show_file_extensions", "taskbar_end_task"]
+
+[optimize]
+preset = "recommended"
+add = []
+remove = []
+keep_apps = ["Microsoft.WindowsCalculator", "Microsoft.XboxGamingOverlay"]

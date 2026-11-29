@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, for example v0.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the tag matches the version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ("v$version" -ne $env:TAG) { throw "Tag $env:TAG does not match Cargo.toml version $version" }
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release --locked -p ngplus
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/ngplus.exe dist/ngplus.exe
+          $hash = (Get-FileHash dist/ngplus.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  ngplus.exe" | Out-File -Encoding ascii -NoNewline dist/ngplus.exe.sha256
+          Compress-Archive -Path profiles/*.toml -DestinationPath dist/profiles.zip -Force
+
+      - name: Release notes from CHANGELOG.md
+        shell: pwsh
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($version))\]" | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "No CHANGELOG.md section for $version" }
+          $notes = @()
+          foreach ($line in $lines[$start..($lines.Count - 1)]) {
+            if ($line -match '^## \[' -or $line -match '^\[.+\]: ') { break }
+            $notes += $line
+          }
+          $notes += ''
+          $notes += '---'
+          $notes += 'Pre-releases are for testing. Try them in a virtual machine or Windows Sandbox first.'
+          $notes += 'Windows SmartScreen may warn about the unsigned exe: **More info → Run anyway**.'
+          $notes += 'Check the download: `(Get-FileHash ngplus.exe -Algorithm SHA256).Hash` must match `ngplus.exe.sha256`.'
+          $notes -join "`n" | Out-File -Encoding utf8 dist/notes.md
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $pre = @()
+          if ($env:TAG -match '^v0\.') { $pre += '--prerelease' }
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG dist/ngplus.exe dist/ngplus.exe.sha256 dist/profiles.zip --clobber
+          } else {
+            gh release create $env:TAG dist/ngplus.exe dist/ngplus.exe.sha256 dist/profiles.zip `
+              --title "NewGame+ $env:TAG" --notes-file dist/notes.md @pre
+          }

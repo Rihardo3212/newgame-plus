@@ -1,7 +1,8 @@
 import { Theme } from "theme.slint";
 import { Icon, IconPaths } from "icons.slint";
-import { Card, Eyebrow, MutedText, PrimaryButton } from "components.slint";
+import { Card, Eyebrow, LinkButton, MutedText, PrimaryButton } from "components.slint";
 import { Screen } from "sidebar.slint";
+import { AppState, JobState } from "state.slint";
 
 component StatusCard inherits Card {
     in property <string> label;
@@ -95,10 +96,6 @@ component ActionCard inherits Rectangle {
 
 // Slim banner shown when a newer release exists on GitHub (PLAN.md 5.10).
 component UpdateBanner inherits Rectangle {
-    in property <string> new-version;
-    in property <string> current-version;
-    callback update-clicked;
-
     border-radius: 12px;
     background: Theme.accent-tint;
     border-width: 1px;
@@ -118,28 +115,44 @@ component UpdateBanner inherits Rectangle {
             }
         }
 
-        Text {
+        HorizontalLayout {
             horizontal-stretch: 1;
-            vertical-alignment: center;
-            text: @tr("{} is available · you have {}", root.new-version, root.current-version);
-            color: Theme.text;
-            font-weight: 600;
+            spacing: 6px;
+            alignment: start;
+            Text {
+                vertical-alignment: center;
+                text: AppState.update-busy ? AppState.update-status : @tr("{} is available", AppState.update-version);
+                color: Theme.text;
+                font-weight: 600;
+            }
+
+            Text {
+                vertical-alignment: center;
+                text: AppState.update-busy ? "" : @tr("· you have {}", AppState.version);
+                color: Theme.text-muted;
+            }
+        }
+
+        LinkButton {
+            text: @tr("What's new");
+            enabled: !AppState.update-busy;
+            clicked => {
+                AppState.show-notes();
+            }
         }
 
         PrimaryButton {
             text: @tr("Update");
-            min-height: 40px;
-            clicked => { root.update-clicked(); }
+            enabled: !AppState.update-busy && !JobState.running;
+            clicked => {
+                AppState.update-now();
+            }
         }
     }
 }
 
 export component HomeScreen inherits VerticalLayout {
-    in property <string> version;
-    in property <bool> update-available;
-    in property <string> update-version;
     callback navigate(Screen);
-    callback update-clicked;
 
     padding-top: 24px;
     padding-bottom: 48px;
@@ -148,14 +161,10 @@ export component HomeScreen inherits VerticalLayout {
     spacing: Theme.section-gap;
     alignment: start;
 
-    if root.update-available: UpdateBanner {
-        new-version: root.update-version;
-        current-version: root.version;
-        update-clicked => { root.update-clicked(); }
-    }
+    if AppState.update-available: UpdateBanner { }
 
     VerticalLayout {
-        padding-top: root.update-available ? 0 : 16px;
+        padding-top: AppState.update-available ? 0 : 16px;
         spacing: 8px;
         Eyebrow {
             text: @tr("CONTINUE");
@@ -180,17 +189,18 @@ export component HomeScreen inherits VerticalLayout {
         spacing: 12px;
         StatusCard {
             label: @tr("Last backup");
-            value: @tr("No backup yet");
+            value: AppState.last-backup;
         }
 
         StatusCard {
             label: @tr("Fresh install");
-            value: @tr("Not tracked yet");
+            value: AppState.fresh-install;
         }
 
         StatusCard {
             label: @tr("PC Health");
-            value: @tr("No snapshot yet");
+            value: AppState.health;
+            warn: AppState.health-warn;
         }
     }
 

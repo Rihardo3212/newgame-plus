@@ -1,4 +1,6 @@
 import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+import { PreviewSection, StepRow, ManualRow, JobState } from "state.slint";
 
 // Small uppercase green label above page titles ("BEFORE RESET").
 export component Eyebrow inherits Text {
@@ -13,6 +15,14 @@ export component PageTitle inherits Text {
     font-family: Theme.font-heading;
     font-size: 32px;
     font-weight: 700;
+    wrap: word-wrap;
+}
+
+export component CardTitle inherits Text {
+    color: Theme.text;
+    font-family: Theme.font-heading;
+    font-size: 17px;
+    font-weight: 600;
     wrap: word-wrap;
 }
 
@@ -36,13 +46,18 @@ export component PrimaryButton inherits Rectangle {
     callback clicked;
 
     min-height: Theme.control-height;
+    max-height: Theme.control-height;
     min-width: label.preferred-width + 44px;
     border-radius: Theme.radius-button;
     background: !root.enabled ? Theme.surface-raised : touch.pressed ? Theme.accent-soft : touch.has-hover ? Theme.accent-hover : Theme.accent;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
 
     label := Text {
         text: root.text;
@@ -55,7 +70,9 @@ export component PrimaryButton inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            root.clicked();
+        }
     }
 }
 
@@ -63,22 +80,29 @@ export component PrimaryButton inherits Rectangle {
 export component SecondaryButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
+    in property <bool> danger;
+    in property <bool> filled;
     callback clicked;
 
     min-height: Theme.control-height;
+    max-height: Theme.control-height;
     min-width: label.preferred-width + 36px;
     border-radius: Theme.radius-button;
     border-width: 1px;
-    border-color: Theme.border-control;
-    background: touch.has-hover && root.enabled ? Theme.surface-raised : transparent;
+    border-color: root.danger ? Theme.danger-border : Theme.border-control;
+    background: touch.has-hover && root.enabled ? Theme.surface-raised : root.filled ? Theme.surface-raised : transparent;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
 
     label := Text {
         text: root.text;
-        color: root.enabled ? Theme.text : Theme.text-muted;
+        color: !root.enabled ? Theme.text-muted : root.danger ? Theme.danger : Theme.text;
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -87,6 +111,630 @@ export component SecondaryButton inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Text-only green link button ("What's new", "+ Add folder").
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    min-height: 36px;
+    min-width: label.preferred-width + 16px;
+    border-radius: Theme.radius-control;
+    background: touch.has-hover && root.enabled ? Theme.surface-raised : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Theme.accent-soft : Theme.text-muted;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Green checkbox with a label.
+export component Check inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <length> box-size: 20px;
+    in property <length> font-size: Theme.font-size-body;
+    in property <int> font-weight: 400;
+    callback toggled;
+
+    min-height: 28px;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.toggled();
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.box-size;
+                height: root.box-size;
+                border-radius: 5px;
+                border-width: root.checked ? 0 : 1.5px;
+                border-color: touch.has-hover ? Theme.accent : Theme.border-control;
+                background: !root.enabled ? Theme.surface-raised : root.checked ? Theme.accent : transparent;
+                if root.checked: Icon {
+                    icon: IconPaths.check;
+                    size: root.box-size - 4px;
+                    color: root.enabled ? Theme.on-accent : Theme.text-muted;
+                    thickness: 3px;
+                }
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.text-muted;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+// Grey rounded label ("Steam", "+34 more").
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> muted;
+    border-radius: 6px;
+    background: Theme.surface-raised;
+    HorizontalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            color: root.muted ? Theme.text-muted : Theme.text;
+        }
+    }
+}
+
+// Small colored pill ("RECOMMENDED", "BEST").
+export component Badge inherits Rectangle {
+    in property <string> text;
+    border-radius: 999px;
+    background: Theme.accent;
+    HorizontalLayout {
+        padding-top: 3px;
+        padding-bottom: 3px;
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            color: Theme.on-accent;
+            font-size: 11px;
+            font-weight: 600;
+        }
+    }
+}
+
+// "1 Location · 2 Choose · 3 Preview · 4 Back up" pills.
+export component StagePills inherits HorizontalLayout {
+    in property <[string]> stages;
+    in property <int> current;
+    spacing: 8px;
+    alignment: end;
+    for stage[i] in root.stages: Rectangle {
+        border-radius: 999px;
+        background: i < root.current ? Theme.accent-tint : i == root.current ? Theme.accent : Theme.surface;
+        HorizontalLayout {
+            padding-top: 8px;
+            padding-bottom: 8px;
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                text: (i + 1) + " " + stage;
+                font-size: Theme.font-size-small;
+                font-weight: i == root.current ? 600 : 400;
+                color: i < root.current ? Theme.accent-soft : i == root.current ? Theme.on-accent : Theme.text-muted;
+            }
+        }
+    }
+}
+
+// Page header: eyebrow, title, optional subtitle, and optional stage pills.
+export component PageHeader inherits HorizontalLayout {
+    in property <string> eyebrow;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[string]> stages;
+    in property <int> stage;
+    spacing: 16px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        alignment: end;
+        Eyebrow {
+            text: root.eyebrow;
+        }
+
+        PageTitle {
+            text: root.title;
+        }
+
+        if root.subtitle != "": MutedText {
+            text: root.subtitle;
+        }
+    }
+
+    if root.stages.length > 0: VerticalLayout {
+        alignment: end;
+        StagePills {
+            stages: root.stages;
+            current: root.stage;
+        }
+    }
+}
+
+// Colored notice box: kind = "info", "success", "warning", "error".
+export component Notice inherits Rectangle {
+    in property <string> kind: "info";
+    in property <string> title;
+    in property <string> text;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.kind == "success" ? Theme.accent-border : root.kind == "warning" ? Theme.warning-border : root.kind == "error" ? Theme.danger-border : Theme.border;
+    background: root.kind == "success" ? Theme.accent-tint : root.kind == "warning" ? Theme.warning-tint : root.kind == "error" ? #241517 : Theme.surface;
+    HorizontalLayout {
+        padding: 14px;
+        padding-left: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Icon {
+                icon: root.kind == "success" ? IconPaths.check : root.kind == "info" ? IconPaths.shield : IconPaths.warning;
+                size: 18px;
+                thickness: 2px;
+                color: root.kind == "success" ? Theme.accent : root.kind == "warning" ? Theme.warning : root.kind == "error" ? Theme.danger : Theme.accent;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            if root.title != "": Text {
+                text: root.title;
+                font-weight: 600;
+                color: root.kind == "warning" ? Theme.warning : root.kind == "error" ? Theme.danger : Theme.text;
+                wrap: word-wrap;
+            }
+            if root.text != "": Text {
+                text: root.text;
+                color: root.kind == "warning" ? #C9BFA8 : root.kind == "success" ? #A9C7B2 : Theme.text-muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// "Working…" line with an animated dot.
+export component BusyLine inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 10px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: Theme.accent;
+            opacity: 0.35 + 0.65 * abs(sin(animation-tick() / 1.4ms * 1deg));
+        }
+    }
+
+    Text {
+        text: root.text;
+        color: Theme.text-muted;
+        vertical-alignment: center;
+    }
+}
+
+// Bottom bar with a separator line: text on the left, buttons on the right.
+export component Footer inherits VerticalLayout {
+    in property <string> text;
+    vertical-stretch: 0;
+    spacing: 20px;
+    Rectangle {
+        height: 1px;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+        MutedText {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: root.text;
+        }
+
+        @children
+    }
+}
+
+export component ProgressBar inherits Rectangle {
+    in property <float> value;
+    in property <length> thickness: 10px;
+    height: root.thickness;
+    border-radius: root.thickness / 2;
+    background: Theme.surface-raised;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent;
+        animate width { duration: 250ms; }
+    }
+}
+
+// The list of everything a job will do, grouped by step.
+export component PreviewList inherits VerticalLayout {
+    in property <[PreviewSection]> sections;
+    spacing: 16px;
+    for section in root.sections: Card {
+        VerticalLayout {
+            padding: Theme.card-padding;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 12px;
+                CardTitle {
+                    horizontal-stretch: 1;
+                    text: section.title;
+                }
+
+                MutedText {
+                    horizontal-stretch: 0;
+                    text: section.summary;
+                    horizontal-alignment: right;
+                }
+            }
+
+            if section.error != "": Notice {
+                kind: "error";
+                title: @tr("Can't do this step");
+                text: section.error;
+            }
+
+            for row in section.rows: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: row.kind == "add" ? Theme.accent : row.kind == "change" ? Theme.accent-soft : row.kind == "remove" ? Theme.danger : row.kind == "warning" || row.kind == "manual" ? Theme.warning : Theme.border-control;
+                        }
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: row.label;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                if row.admin: VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        icon: IconPaths.shield;
+                        size: 14px;
+                        color: Theme.warning;
+                        thickness: 2px;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: row.detail;
+                    color: row.kind == "manual" || row.kind == "warning" ? Theme.warning : Theme.text-muted;
+                    horizontal-alignment: right;
+                    wrap: word-wrap;
+                    font-size: Theme.font-size-small;
+                }
+            }
+        }
+    }
+}
+
+component StepIndicator inherits Rectangle {
+    in property <string> status;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    border-width: root.status == "running" ? 2px : root.status == "pending" ? 2px : 0;
+    border-color: root.status == "running" ? Theme.accent : Theme.border-control;
+    background: root.status == "done" ? Theme.accent-tint : root.status == "failed" ? #3A1F22 : transparent;
+    if root.status == "done": Icon {
+        icon: IconPaths.check;
+        size: 16px;
+        color: Theme.accent;
+        thickness: 2.4px;
+    }
+    if root.status == "failed" || root.status == "skipped": Icon {
+        icon: IconPaths.warning;
+        size: 15px;
+        color: root.status == "failed" ? Theme.danger : Theme.text-muted;
+        thickness: 2px;
+    }
+    if root.status == "running": Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: Theme.accent;
+    }
+}
+
+// Progress of a running job: overall bar, step list, log, manual list.
+export component JobView inherits VerticalLayout {
+    in property <string> eyebrow;
+    in property <string> running-title;
+    in property <string> done-title;
+    in property <string> subtitle;
+    callback finished-clicked;
+    in property <string> finished-text: @tr("Done");
+
+    spacing: 24px;
+
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            Eyebrow {
+                text: root.eyebrow;
+            }
+
+            PageTitle {
+                text: JobState.running ? root.running-title : JobState.cancelled ? @tr("Stopped") : root.done-title;
+            }
+
+            if root.subtitle != "": MutedText {
+                text: root.subtitle;
+            }
+        }
+
+        VerticalLayout {
+            alignment: end;
+            spacing: 4px;
+            Text {
+                text: round(JobState.overall * 100) + "%";
+                font-family: Theme.font-heading;
+                font-size: 32px;
+                font-weight: 700;
+                color: Theme.accent;
+                horizontal-alignment: right;
+            }
+
+            Text {
+                text: JobState.eta;
+                font-size: Theme.font-size-small;
+                color: Theme.text-muted;
+                horizontal-alignment: right;
+            }
+        }
+    }
+
+    ProgressBar {
+        value: JobState.overall;
+    }
+
+    if JobState.finished && JobState.summary != "": Notice {
+        kind: JobState.cancelled ? "warning" : JobState.warnings.length > 0 ? "warning" : "success";
+        title: JobState.summary;
+        text: JobState.reboot-needed ? @tr("Restart your PC to finish some changes.") : "";
+    }
+
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: stretch;
+
+        Card {
+            horizontal-stretch: 3;
+            min-width: 360px;
+            VerticalLayout {
+                alignment: start;
+                for step[i] in JobState.steps: Rectangle {
+                    background: step.status == "running" ? Theme.surface-hover : transparent;
+                    border-radius: i == 0 ? Theme.radius-card : 0;
+                    VerticalLayout {
+                        padding-top: 16px;
+                        padding-bottom: 16px;
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            StepIndicator {
+                                status: step.status;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: step.title;
+                                vertical-alignment: center;
+                                font-weight: step.status == "pending" ? 400 : 600;
+                                color: step.status == "pending" ? Theme.text-muted : Theme.text;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: step.status == "done" && step.detail == "" ? @tr("Done") : step.detail;
+                                vertical-alignment: center;
+                                horizontal-alignment: right;
+                                font-size: Theme.font-size-small;
+                                wrap: word-wrap;
+                                color: step.status == "done" ? Theme.accent-soft : step.status == "failed" ? Theme.danger : Theme.text-muted;
+                            }
+                        }
+
+                        if step.status == "running": HorizontalLayout {
+                            padding-left: 42px;
+                            ProgressBar {
+                                value: step.progress;
+                                thickness: 6px;
+                            }
+                        }
+                    }
+
+                    if i < JobState.steps.length - 1: Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 2;
+            min-width: 260px;
+            spacing: 16px;
+            alignment: start;
+
+            if JobState.manual.length > 0: Card {
+                outline: Theme.warning-border;
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 10px;
+                    CardTitle {
+                        text: @tr("Do these yourself");
+                    }
+
+                    for item in JobState.manual: VerticalLayout {
+                        spacing: 2px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: item.name;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+
+                            if item.url != "": LinkButton {
+                                text: @tr("Open");
+                                clicked => {
+                                    JobState.open-url(item.url);
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: item.detail;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-small;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            if JobState.warnings.length > 0: Card {
+                outline: Theme.danger-border;
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 8px;
+                    CardTitle {
+                        text: @tr("Problems");
+                    }
+
+                    for w in JobState.warnings: Text {
+                        text: w;
+                        color: Theme.danger;
+                        font-size: Theme.font-size-small;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 6px;
+                    CardTitle {
+                        text: @tr("Log");
+                    }
+
+                    for line[i] in JobState.log: Text {
+                        text: line;
+                        font-family: "Cascadia Mono";
+                        font-size: 12px;
+                        color: i == JobState.log.length - 1 ? Theme.text : Theme.text-muted;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+    }
+
+    Footer {
+        text: JobState.running ? @tr("You can keep using the PC while this runs.") : JobState.reboot-needed ? @tr("A reboot is needed to finish.") : "";
+        if JobState.running: SecondaryButton {
+            text: JobState.cancel-requested ? @tr("Stopping…") : @tr("Cancel");
+            danger: true;
+            enabled: !JobState.cancel-requested;
+            clicked => {
+                JobState.cancel();
+            }
+        }
+        if !JobState.running: PrimaryButton {
+            text: root.finished-text;
+            clicked => {
+                root.finished-clicked();
+            }
+        }
     }
 }

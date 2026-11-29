@@ -1,0 +1,294 @@
+import { ComboBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+import { BusyLine, Card, CardTitle, Check, Chip, Footer, JobView, LinkButton, MutedText, Notice, PageHeader, PreviewList, PrimaryButton, SecondaryButton } from "components.slint";
+import { CategoryCard, CheckRow, DriveRow, PreviewSection } from "state.slint";
+
+export global BeforeState {
+    // 0 = location + choose, 1 = preview, 2 = backing up / done, 3 = ready to reset
+    in-out property <int> stage;
+    in-out property <[DriveRow]> drives;
+    in-out property <[string]> drive-names;
+    in-out property <int> drive-index: -1;
+    in-out property <string> target;
+    in-out property <string> location-error;
+    in-out property <[CategoryCard]> categories;
+    in-out property <[CheckRow]> folders;
+    in-out property <string> total;
+    in-out property <bool> scanning;
+    in-out property <bool> preparing;
+    in-out property <[PreviewSection]> preview;
+    in-out property <bool> can-continue;
+    callback refresh();
+    callback select-drive(int);
+    callback toggle-category(int);
+    callback add-folder();
+    callback toggle-folder(int);
+    callback make-preview();
+    callback run();
+    callback finished();
+}
+
+component CategoryView inherits Card {
+    in property <CategoryCard> card;
+    in property <[CheckRow]> folders;
+    callback toggled;
+    callback add-folder;
+    callback toggle-folder(int);
+
+    VerticalLayout {
+        padding: Theme.card-padding;
+        spacing: 14px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 12px;
+            Check {
+                horizontal-stretch: 1;
+                text: root.card.title;
+                checked: root.card.checked && root.card.available;
+                enabled: root.card.available && root.card.error == "";
+                font-size: 18px;
+                font-weight: 600;
+                toggled => {
+                    root.toggled();
+                }
+            }
+
+            Text {
+                text: root.card.count;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.card.available: MutedText {
+            text: @tr("Coming in a later update.");
+        }
+        if root.card.available && root.card.busy: BusyLine {
+            text: @tr("Looking…");
+        }
+        if root.card.error != "": Text {
+            text: root.card.error;
+            color: Theme.danger;
+            wrap: word-wrap;
+            font-size: Theme.font-size-small;
+        }
+
+        if root.card.chips.length > 0: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for chip in root.card.chips: Chip {
+                text: chip;
+            }
+            if root.card.more != "": Chip {
+                text: root.card.more;
+                muted: true;
+            }
+        }
+
+        if root.card.key == "folders" && root.card.available: VerticalLayout {
+            spacing: 6px;
+            for row[i] in root.folders: HorizontalLayout {
+                spacing: 12px;
+                Check {
+                    horizontal-stretch: 1;
+                    text: row.label;
+                    checked: row.checked;
+                    enabled: row.enabled;
+                    box-size: 16px;
+                    toggled => {
+                        root.toggle-folder(i);
+                    }
+                }
+
+                Text {
+                    text: row.detail;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: @tr("+ Add folder");
+                    clicked => {
+                        root.add-folder();
+                    }
+                }
+            }
+        }
+
+        if root.card.note != "" || root.card.warn != "": HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Text {
+                text: root.card.note;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+            }
+
+            Text {
+                text: root.card.warn;
+                color: Theme.warning;
+                font-size: Theme.font-size-small;
+            }
+        }
+    }
+}
+
+export component BeforeScreen inherits VerticalLayout {
+    callback go-home;
+    padding-top: 40px;
+    padding-bottom: 32px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: 24px;
+
+    if BeforeState.stage == 0: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("BEFORE RESET");
+            title: @tr("Save your progress");
+            stages: [@tr("Location"), @tr("Choose"), @tr("Preview"), @tr("Back up")];
+            stage: BeforeState.drive-index < 0 ? 0 : 1;
+        }
+
+        Card {
+            HorizontalLayout {
+                padding: 16px;
+                padding-left: 18px;
+                spacing: 16px;
+                Text {
+                    text: @tr("Backup drive");
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: BeforeState.drive-names;
+                    current-index: BeforeState.drive-index;
+                    selected => {
+                        BeforeState.select-drive(self.current-index);
+                    }
+                }
+
+                Text {
+                    text: BeforeState.target;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-small;
+                    vertical-alignment: center;
+                }
+
+                SecondaryButton {
+                    text: @tr("Refresh");
+                    clicked => {
+                        BeforeState.refresh();
+                    }
+                }
+            }
+        }
+
+        if BeforeState.location-error != "": Notice {
+            kind: "warning";
+            title: BeforeState.location-error;
+        }
+
+        GridLayout {
+            spacing: Theme.card-gap;
+            for card[i] in BeforeState.categories: CategoryView {
+                row: i / 2;
+                col: mod(i, 2);
+                card: card;
+                folders: BeforeState.folders;
+                toggled => {
+                    BeforeState.toggle-category(i);
+                }
+                add-folder => {
+                    BeforeState.add-folder();
+                }
+                toggle-folder(index) => {
+                    BeforeState.toggle-folder(index);
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: BeforeState.total;
+            SecondaryButton {
+                text: @tr("Back");
+                clicked => {
+                    root.go-home();
+                }
+            }
+
+            PrimaryButton {
+                text: @tr("Preview backup");
+                enabled: BeforeState.can-continue && !BeforeState.scanning;
+                clicked => {
+                    BeforeState.make-preview();
+                }
+            }
+        }
+    }
+
+    if BeforeState.stage == 1: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("BEFORE RESET");
+            title: @tr("Check what will be saved");
+            subtitle: @tr("Nothing has been copied yet. Everything goes to ") + BeforeState.target + ".";
+            stages: [@tr("Location"), @tr("Choose"), @tr("Preview"), @tr("Back up")];
+            stage: 2;
+        }
+
+        if BeforeState.preparing: BusyLine {
+            text: @tr("Working out what to back up…");
+        }
+
+        PreviewList {
+            sections: BeforeState.preview;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: BeforeState.total;
+            SecondaryButton {
+                text: @tr("Back");
+                clicked => {
+                    BeforeState.stage = 0;
+                }
+            }
+
+            PrimaryButton {
+                text: @tr("Back up now");
+                enabled: !BeforeState.preparing;
+                clicked => {
+                    BeforeState.run();
+                }
+            }
+        }
+    }
+
+    if BeforeState.stage == 2: JobView {
+        eyebrow: @tr("BEFORE RESET");
+        running-title: @tr("Saving your progress…");
+        done-title: @tr("Backup finished");
+        subtitle: BeforeState.target;
+        finished-text: @tr("Continue");
+        finished-clicked => {
+            BeforeState.finished();
+        }
+    }
+
+    @children
+}

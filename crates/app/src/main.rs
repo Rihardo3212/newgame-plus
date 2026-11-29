@@ -1,22 +1,35 @@
 // Release builds are a windowed app with no console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
+mod console;
+mod gui;
 mod logging;
 
+use clap::Parser;
 use ngplus_core::{APP_NAME, VERSION};
 
 slint::include_modules!();
 
-fn main() -> anyhow::Result<()> {
+fn main() -> std::process::ExitCode {
+    let args = cli::Args::parse_from(console::args_for_clap());
     let _log_guard = logging::init();
     logging::install_panic_hook();
     tracing::info!(version = VERSION, "starting {APP_NAME}");
 
-    let ui = AppWindow::new()?;
-    ui.set_version(format!("v{VERSION}").into());
-    ui.on_screen_changed(|screen| tracing::info!(?screen, "navigate"));
-
-    ui.run()?;
-    tracing::info!("exiting");
-    Ok(())
+    let result = match args.command {
+        Some(command) => {
+            console::attach();
+            cli::run(command)
+        }
+        None => gui::run(),
+    };
+    match result {
+        Ok(code) => code,
+        Err(e) => {
+            tracing::error!("{e:#}");
+            eprintln!("error: {e:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }

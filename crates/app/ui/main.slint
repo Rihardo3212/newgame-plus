@@ -1,20 +1,21 @@
+import "fonts/Inter.ttf";
+import "fonts/SpaceGrotesk.ttf";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Screen, Sidebar } from "sidebar.slint";
 import { HomeScreen } from "home.slint";
 import { PlaceholderScreen } from "placeholder.slint";
+import { AppState, JobState } from "state.slint";
+import { BeforeScreen, BeforeState } from "before.slint";
+import { AfterScreen, AfterState } from "after.slint";
 
-export { Screen }
+export { Screen, AppState, JobState, BeforeState, AfterState }
 
 export component AppWindow inherits Window {
-    in property <string> version: "v0.0.0";
-    in property <bool> update-available: false;
-    in property <string> update-version;
     in-out property <Screen> current-screen: Screen.home;
 
-    // Fired whenever the visible screen changes (for logging).
+    // Fired whenever the visible screen changes.
     callback screen-changed(Screen);
-    callback update-clicked;
 
     changed current-screen => {
         root.screen-changed(self.current-screen);
@@ -22,10 +23,10 @@ export component AppWindow inherits Window {
 
     title: "NewGame+";
     icon: @image-url("../../../assets/logo.svg");
-    preferred-width: 1200px;
-    preferred-height: 820px;
-    min-width: 900px;
-    min-height: 640px;
+    preferred-width: 1240px;
+    preferred-height: 860px;
+    min-width: 960px;
+    min-height: 660px;
     background: Theme.background;
     default-font-family: Theme.font-body;
     default-font-size: Theme.font-size-body;
@@ -33,7 +34,8 @@ export component AppWindow inherits Window {
     HorizontalLayout {
         Sidebar {
             current <=> root.current-screen;
-            version: root.version;
+            version: AppState.version;
+            profile-name: AppState.profile-name;
         }
 
         ScrollView {
@@ -44,42 +46,21 @@ export component AppWindow inherits Window {
                 min-height: parent.visible-height;
 
                 if root.current-screen == Screen.home: HomeScreen {
-                    version: root.version;
-                    update-available: root.update-available;
-                    update-version: root.update-version;
-                    navigate(screen) => { root.current-screen = screen; }
-                    update-clicked => { root.update-clicked(); }
+                    navigate(screen) => {
+                        root.current-screen = screen;
+                    }
                 }
 
-                if root.current-screen == Screen.before-reset: PlaceholderScreen {
-                    eyebrow: @tr("BEFORE RESET");
-                    title: @tr("Save your progress");
-                    subtitle: @tr("Back up everything to another drive before you reinstall Windows.");
-                    phase: @tr("Coming in phases 1 to 3");
-                    planned: [
-                        @tr("Pick a backup drive (never the Windows drive)"),
-                        @tr("Apps: everything winget can reinstall, plus a list of apps to install by hand"),
-                        @tr("Game saves for 10,000+ games, found by Ludusavi"),
-                        @tr("Your own folders, with exclude patterns"),
-                        @tr("Windows settings you want back after the reset"),
-                        @tr("Preview everything, then back up, then a guide for reinstalling Windows"),
-                    ];
-                    back => { root.current-screen = Screen.home; }
+                if root.current-screen == Screen.before-reset: BeforeScreen {
+                    go-home => {
+                        root.current-screen = Screen.home;
+                    }
                 }
 
-                if root.current-screen == Screen.after-reset: PlaceholderScreen {
-                    eyebrow: @tr("AFTER RESET");
-                    title: @tr("Load your save");
-                    subtitle: @tr("Bring everything back onto a fresh Windows from your backup folder.");
-                    phase: @tr("Coming in phases 1 to 4");
-                    planned: [
-                        @tr("Find the NewGamePlus backup folder on any drive"),
-                        @tr("Create a System Restore point first"),
-                        @tr("Reinstall apps, restore game saves and folders, re-apply settings"),
-                        @tr("Debloat and optimize with the preset you choose"),
-                        @tr("Take a health snapshot of your fresh system"),
-                    ];
-                    back => { root.current-screen = Screen.home; }
+                if root.current-screen == Screen.after-reset: AfterScreen {
+                    go-home => {
+                        root.current-screen = Screen.home;
+                    }
                 }
 
                 if root.current-screen == Screen.debloat: PlaceholderScreen {
@@ -94,7 +75,9 @@ export component AppWindow inherits Window {
                         @tr("Game Mode, a better power plan on desktops, fewer background apps"),
                         @tr("Preview of every change, a restore point first, and Undo all"),
                     ];
-                    back => { root.current-screen = Screen.home; }
+                    back => {
+                        root.current-screen = Screen.home;
+                    }
                 }
 
                 if root.current-screen == Screen.health: PlaceholderScreen {
@@ -108,7 +91,9 @@ export component AppWindow inherits Window {
                         @tr("Free space on C: and cleanup of temp files and shader caches"),
                         @tr("A warning when Windows Update brings removed apps back"),
                     ];
-                    back => { root.current-screen = Screen.home; }
+                    back => {
+                        root.current-screen = Screen.home;
+                    }
                 }
             }
         }

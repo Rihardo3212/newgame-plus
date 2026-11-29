@@ -1,0 +1,35 @@
+# NewGame+ profile: which apps, folders and settings to bring back.
+# Copy this file, change it, and load it from Settings > Profiles.
+# Paths can use %USERPROFILE%, %APPDATA% and %LOCALAPPDATA% so the
+# profile works for any user name.
+
+name = "Default"
+description = "Apps, game saves, Documents and Pictures, and a few common settings"
+
+[apps]
+use_winget_export = true   # back up every app winget can reinstall
+extra = []                 # winget IDs to always install, e.g. "Valve.Steam"
+skip = []                  # winget IDs to never reinstall
+
+[saves]
+enabled = true             # back up game saves with Ludusavi
+
+[[folders]]
+name = "Documents"
+path = "%USERPROFILE%\\Documents"
+exclude = ["My Games\\**\\Cache", "**\\node_modules", "**\\.git"]
+
+[[folders]]
+name = "Pictures"
+path = "%USERPROFILE%\\Pictures"
+exclude = []
+
+[tweaks]
+# Settings applied after the reset, on top of the ones found on this PC.
+enable = ["dark_mode", "show_file_extensions"]
+
+[optimize]
+preset = "recommended"     # "light" | "recommended" | "custom"
+add = []                   # extra tweak IDs on top of the preset
+remove = []                # tweak IDs from the preset to skip
+keep_apps = []             # never remove these apps, even if the preset does

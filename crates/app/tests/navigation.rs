@@ -32,10 +32,8 @@ fn sidebar_and_home_cards_navigate() {
         assert_eq!(ui.get_current_screen(), screen, "sidebar item {label:?}");
     }
 
-    // From Home, the large "After reset" card opens After reset,
-    // and "Back to Home" on that screen returns.
-    press(&ui, "After reset");
-    assert_eq!(ui.get_current_screen(), Screen::AfterReset);
+    // "Back to Home" on a placeholder screen returns home.
+    press(&ui, "PC Health");
     press(&ui, "Back to Home");
     assert_eq!(ui.get_current_screen(), Screen::Home);
 }

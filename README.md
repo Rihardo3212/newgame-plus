@@ -17,8 +17,8 @@ back up before you reset, restore everything after, then debloat and keep your P
 </div>
 
 > [!IMPORTANT]
-> **NewGame+ is in early development.** The app window and navigation work, but it can't back up or restore anything yet.
-> Follow the [roadmap](#roadmap) or watch the repo for the first release.
+> **NewGame+ is in early development.** Pre-releases are for testing: try them in a virtual machine or
+> Windows Sandbox before trusting them with a real reset. See the [roadmap](#roadmap) for what works so far.
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="820" alt="NewGame+ home screen: Before reset, After reset, Debloat & Optimize and PC Health">
@@ -54,7 +54,8 @@ NewGame+ turns it into two steps:
 
 ## Download
 
-There are no releases yet. When v1.0 is ready, it will be on the [Releases](https://github.com/Rihardo3212/newgame-plus/releases) page as a single portable `ngplus.exe`.
+Get the latest pre-release from the [Releases](https://github.com/Rihardo3212/newgame-plus/releases) page.
+It is a single portable `ngplus.exe`: put it on your backup drive and run it from there.
 
 > [!NOTE]
 > The exe is not code-signed, so Windows SmartScreen may show **"Windows protected your PC"** the first time.
@@ -67,15 +68,33 @@ There are no releases yet. When v1.0 is ready, it will be on the [Releases](http
 | Phase | What | Status |
 |---|---|---|
 | 0 | App skeleton: window, navigation, logging, CI | ✅ Done |
-| 1 | Apps backup and restore with winget | ⏳ Next |
-| 2 | Game saves with Ludusavi | |
+| 1 | Apps backup and restore with winget | ✅ Done (v0.2.0) |
+| 2 | Game saves with Ludusavi | ⏳ Next |
 | 3 | Folders, settings tweaks with undo, reset guide | |
 | 4 | Debloat & Optimize presets, restore point, Undo all | |
 | 5 | Hardware detection and driver suggestions | |
 | 6 | PC Health snapshots and cleanup | |
-| 7 | Polish, in-app updater, v1.0 release | |
+| 7 | Polish, in-app updater | |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
+
+<p align="center">
+  <img src="docs/screenshots/before-reset.png" width="410" alt="Before reset: pick a drive and what to save">
+  <img src="docs/screenshots/after-reset.png" width="410" alt="After reset: pick your backup">
+</p>
+
+## Command line
+
+Everything the app does can also run from a terminal. Every command shows a preview first.
+
+```powershell
+ngplus backup --to E: --preview        # show what would be saved
+ngplus backup --to E:                  # save to E:\NewGamePlus (asks first)
+ngplus restore --preview               # finds the backup on any drive
+ngplus restore --from E:\NewGamePlus --only apps --yes
+```
+
+The backup can't go on the Windows drive, because a reset wipes it.
 
 ## Building from source
 
@@ -116,6 +135,7 @@ If you prefer a trimmed Windows ISO, [Chris Titus Tech's WinUtil](https://github
 - [Ludusavi](https://github.com/mtkennerly/ludusavi) by mtkennerly finds and backs up game saves. NewGame+ downloads it on first use; it is not bundled.
 - [winget](https://github.com/microsoft/winget-cli) reinstalls apps.
 - [Slint](https://slint.dev) powers the UI, used under the Slint Royalty-free License.
+- [Inter](https://rsms.me/inter/) and [Space Grotesk](https://github.com/floriankarsten/space-grotesk) fonts, under the SIL Open Font License.
 
 <a href="https://slint.dev"><img alt="Made with Slint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-dark.svg" height="60"></a>
 

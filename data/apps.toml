@@ -1,0 +1,75 @@
+# Installed programs that winget can't reinstall are listed in apps\manual.txt
+# so you know what to install by hand. Programs matching these name patterns
+# are left off that list: Windows reinstalls them itself, or other apps
+# bring them along. Patterns are case-insensitive; * matches anything.
+
+manual_ignore = [
+  "Microsoft Visual C++*",
+  "Microsoft .NET*",
+  "Microsoft ASP.NET*",
+  "Microsoft Windows Desktop Runtime*",
+  "Microsoft Edge*",
+  "Microsoft OneDrive*",
+  "Microsoft Update Health Tools*",
+  "Microsoft Windows Application Compatibility*",
+  "Microsoft GameInput*",
+  "Microsoft Teams Meeting Add-in*",
+  "Windows Software Development Kit*",
+  "Windows PC Health Check*",
+  "Update for Windows*",
+  "*Redistributable*",
+  "vs_*",
+  "Windows SDK*",
+  "Microsoft Visual Studio Installer",
+]
+
+# Drivers come back through Windows Update or the Drivers step, so they
+# don't belong on the manual list either.
+driver_ignore = [
+  "AMD Chipset Software*",
+  "AMD Software*",
+  "AMD Install Manager*",
+  "NVIDIA Graphics Driver*",
+  "NVIDIA PhysX*",
+  "NVIDIA HD Audio*",
+  "NVIDIA FrameView*",
+  "Intel(R) * Driver*",
+  "Realtek * Driver*",
+  "*USB Driver*",
+]
+
+# Common apps that winget sometimes fails to match to a package (for example
+# per-user installs). When an installed program matches `name`, it is saved
+# with this winget ID instead of going on the manual list.
+# Each ID was checked with `winget show --id <id> --exact --source winget`.
+[[known]]
+name = "Discord"
+id = "Discord.Discord"
+
+[[known]]
+name = "qBittorrent*"
+id = "qBittorrent.qBittorrent"
+
+[[known]]
+name = "Python 3.12.*"
+id = "Python.Python.3.12"
+
+[[known]]
+name = "Python 3.13.*"
+id = "Python.Python.3.13"
+
+[[known]]
+name = "Stremio*"
+id = "Stremio.Stremio"
+
+[[known]]
+name = "Spotify"
+id = "Spotify.Spotify"
+
+[[known]]
+name = "Steam"
+id = "Valve.Steam"
+
+[[known]]
+name = "Epic Games Launcher"
+id = "EpicGames.EpicGamesLauncher"

@@ -1,0 +1,401 @@
+import { Theme } from "theme.slint";
+import { Icon, IconPaths } from "icons.slint";
+import { BusyLine, Card, CardTitle, Check, Footer, JobView, LinkButton, MutedText, Notice, PageHeader, PreviewList, PrimaryButton, SecondaryButton } from "components.slint";
+import { BackupRow, CategoryCard, CheckRow, PreviewSection } from "state.slint";
+
+export global AfterState {
+    // 0 = pick backup, 1 = choose, 2 = preview, 3 = restoring / done
+    in-out property <int> stage;
+    in-out property <[BackupRow]> backups;
+    in-out property <int> backup-index: -1;
+    in-out property <bool> searching;
+    in-out property <string> error;
+    in-out property <string> source;
+    in-out property <[CategoryCard]> categories;
+    in-out property <[CheckRow]> apps;
+    in-out property <bool> apps-open;
+    in-out property <[string]> presets;
+    in-out property <int> preset-index: 1;
+    in-out property <bool> preparing;
+    in-out property <[PreviewSection]> preview;
+    callback search();
+    callback browse();
+    callback pick(int);
+    callback toggle-category(int);
+    callback toggle-app(int);
+    callback set-all-apps(bool);
+    callback set-preset(int);
+    callback make-preview();
+    callback run();
+    callback finished();
+}
+
+component BackupChoice inherits Rectangle {
+    in property <BackupRow> data;
+    in property <bool> selected;
+    callback clicked;
+    border-radius: Theme.radius-card;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : touch.has-hover ? Theme.border-control : Theme.border;
+    background: root.selected ? Theme.accent-tint : Theme.surface;
+    accessible-role: button;
+    accessible-label: root.data.path;
+    accessible-action-default => {
+        root.clicked();
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding: 18px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                icon: IconPaths.upload;
+                color: Theme.accent;
+                size: 22px;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: root.data.path;
+                font-weight: 600;
+                font-size: 15px;
+                color: Theme.text;
+            }
+
+            Text {
+                text: root.data.summary;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.data.when;
+                color: Theme.text;
+                horizontal-alignment: right;
+            }
+
+            Text {
+                text: root.data.pc;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                horizontal-alignment: right;
+            }
+        }
+    }
+}
+
+export component AfterScreen inherits VerticalLayout {
+    callback go-home;
+    padding-top: 40px;
+    padding-bottom: 32px;
+    padding-left: 48px;
+    padding-right: 48px;
+    spacing: 24px;
+
+    if AfterState.stage == 0: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("AFTER RESET");
+            title: @tr("Load your save");
+            subtitle: @tr("Pick the backup you made before the reset.");
+            stages: [@tr("Backup"), @tr("Choose"), @tr("Preview"), @tr("Restore")];
+            stage: 0;
+        }
+
+        if AfterState.searching: BusyLine {
+            text: @tr("Looking for NewGamePlus folders on all drives…");
+        }
+
+        if !AfterState.searching && AfterState.backups.length == 0: Notice {
+            kind: "info";
+            title: @tr("No backup found");
+            text: @tr("Plug in the drive with your NewGamePlus folder and press Search again, or browse to it.");
+        }
+
+        if AfterState.error != "": Notice {
+            kind: "error";
+            title: AfterState.error;
+        }
+
+        for row[i] in AfterState.backups: BackupChoice {
+            data: row;
+            selected: i == AfterState.backup-index;
+            clicked => {
+                AfterState.pick(i);
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            SecondaryButton {
+                text: @tr("Search again");
+                enabled: !AfterState.searching;
+                clicked => {
+                    AfterState.search();
+                }
+            }
+
+            SecondaryButton {
+                text: @tr("Browse…");
+                clicked => {
+                    AfterState.browse();
+                }
+            }
+
+            PrimaryButton {
+                text: @tr("Next");
+                enabled: AfterState.backup-index >= 0;
+                clicked => {
+                    AfterState.stage = 1;
+                }
+            }
+        }
+    }
+
+    if AfterState.stage == 1: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("AFTER RESET");
+            title: @tr("Choose what to bring back");
+            subtitle: AfterState.source;
+            stages: [@tr("Backup"), @tr("Choose"), @tr("Preview"), @tr("Restore")];
+            stage: 1;
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: stretch;
+
+            Card {
+                horizontal-stretch: 3;
+                VerticalLayout {
+                    alignment: start;
+                    for card[i] in AfterState.categories: Rectangle {
+                        VerticalLayout {
+                            padding-top: 14px;
+                            padding-bottom: 14px;
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 12px;
+                                Check {
+                                    horizontal-stretch: 1;
+                                    text: card.title;
+                                    checked: card.checked && card.available;
+                                    enabled: card.available && card.error == "";
+                                    font-weight: 600;
+                                    toggled => {
+                                        AfterState.toggle-category(i);
+                                    }
+                                }
+
+                                Text {
+                                    text: !card.available ? @tr("Coming soon") : card.count;
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-size-small;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if card.note != "": HorizontalLayout {
+                                padding-left: 30px;
+                                Text {
+                                text: card.note;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-size-small;
+                                wrap: word-wrap;
+                                }
+                            }
+                            if card.warn != "": HorizontalLayout {
+                                padding-left: 30px;
+                                Text {
+                                text: card.warn;
+                                color: Theme.warning;
+                                font-size: Theme.font-size-small;
+                                wrap: word-wrap;
+                                }
+                            }
+                            if card.error != "": HorizontalLayout {
+                                padding-left: 30px;
+                                Text {
+                                text: card.error;
+                                color: Theme.danger;
+                                font-size: Theme.font-size-small;
+                                wrap: word-wrap;
+                                }
+                            }
+                            if card.key == "debloat" && card.available && card.checked: HorizontalLayout {
+                                padding-left: 30px;
+                                spacing: 8px;
+                                alignment: start;
+                                for preset[p] in AfterState.presets: Rectangle {
+                                    border-radius: 999px;
+                                    background: p == AfterState.preset-index ? Theme.accent : Theme.surface-raised;
+                                    HorizontalLayout {
+                                        padding-top: 6px;
+                                        padding-bottom: 6px;
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        Text {
+                                            text: preset;
+                                            font-size: Theme.font-size-small;
+                                            font-weight: 600;
+                                            color: p == AfterState.preset-index ? Theme.on-accent : Theme.text;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            AfterState.set-preset(p);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if i < AfterState.categories.length - 1: Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            background: Theme.border;
+                        }
+                    }
+                }
+            }
+
+            Card {
+                horizontal-stretch: 2;
+                min-width: 280px;
+                VerticalLayout {
+                    padding: Theme.card-padding;
+                    spacing: 10px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        CardTitle {
+                            horizontal-stretch: 1;
+                            text: @tr("Apps");
+                        }
+
+                        LinkButton {
+                            text: @tr("All");
+                            clicked => {
+                                AfterState.set-all-apps(true);
+                            }
+                        }
+
+                        LinkButton {
+                            text: @tr("None");
+                            clicked => {
+                                AfterState.set-all-apps(false);
+                            }
+                        }
+                    }
+
+                    if AfterState.apps.length == 0: MutedText {
+                        text: @tr("This backup has no app list.");
+                    }
+                    for app[i] in AfterState.apps: Check {
+                        text: app.label;
+                        checked: app.checked;
+                        box-size: 16px;
+                        toggled => {
+                            AfterState.toggle-app(i);
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: @tr("Nothing changes until you've seen the preview.");
+            SecondaryButton {
+                text: @tr("Back");
+                clicked => {
+                    AfterState.stage = 0;
+                }
+            }
+
+            PrimaryButton {
+                text: @tr("Preview");
+                clicked => {
+                    AfterState.make-preview();
+                }
+            }
+        }
+    }
+
+    if AfterState.stage == 2: VerticalLayout {
+        spacing: 24px;
+        PageHeader {
+            eyebrow: @tr("AFTER RESET");
+            title: @tr("Check what will happen");
+            subtitle: AfterState.source;
+            stages: [@tr("Backup"), @tr("Choose"), @tr("Preview"), @tr("Restore")];
+            stage: 2;
+        }
+
+        if AfterState.preparing: BusyLine {
+            text: @tr("Working out what to restore…");
+        }
+
+        PreviewList {
+            sections: AfterState.preview;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        Footer {
+            text: @tr("Steps with a shield ask Windows for admin permission once.");
+            SecondaryButton {
+                text: @tr("Back");
+                clicked => {
+                    AfterState.stage = 1;
+                }
+            }
+
+            PrimaryButton {
+                text: @tr("Restore now");
+                enabled: !AfterState.preparing;
+                clicked => {
+                    AfterState.run();
+                }
+            }
+        }
+    }
+
+    if AfterState.stage == 3: JobView {
+        eyebrow: @tr("AFTER RESET");
+        running-title: @tr("Loading your save…");
+        done-title: @tr("Welcome back");
+        subtitle: AfterState.source;
+        finished-text: @tr("Back to Home");
+        finished-clicked => {
+            AfterState.finished();
+        }
+    }
+}

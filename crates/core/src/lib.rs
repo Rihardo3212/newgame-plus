@@ -4,10 +4,25 @@
 //! lives in this crate. It must never depend on the UI toolkit, so the same
 //! code can drive both the Slint app and the command line.
 
+pub mod apps;
+pub mod backup_dir;
+pub mod error;
+pub mod job;
 pub mod paths;
+pub mod plan;
+pub mod process;
+pub mod profile;
+pub mod settings;
+pub mod system;
+
+pub use error::{Error, Result};
 
 /// Display name of the application.
 pub const APP_NAME: &str = "NewGame+";
 
 /// Version of the application, taken from `Cargo.toml`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// GitHub repository the app is published from.
+pub const REPO_OWNER: &str = "Rihardo3212";
+pub const REPO_NAME: &str = "newgame-plus";

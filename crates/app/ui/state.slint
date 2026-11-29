@@ -1,0 +1,106 @@
+// Data shared between Rust and the UI: row types and global state objects.
+// Rust fills these through `ui.global::<...>()`.
+
+export struct PreviewRow {
+    label: string,
+    detail: string,
+    // "add", "change", "remove", "info", "warning", "manual"
+    kind: string,
+    admin: bool,
+}
+
+export struct PreviewSection {
+    title: string,
+    summary: string,
+    rows: [PreviewRow],
+    error: string,
+}
+
+export struct StepRow {
+    title: string,
+    // "pending", "running", "done", "failed", "skipped"
+    status: string,
+    detail: string,
+    progress: float,
+}
+
+export struct ManualRow {
+    name: string,
+    detail: string,
+    url: string,
+}
+
+export struct CheckRow {
+    id: string,
+    label: string,
+    detail: string,
+    checked: bool,
+    enabled: bool,
+}
+
+export struct DriveRow {
+    letter: string,
+    text: string,
+    disabled: bool,
+}
+
+export struct CategoryCard {
+    key: string,
+    title: string,
+    available: bool,
+    checked: bool,
+    busy: bool,
+    count: string,
+    chips: [string],
+    more: string,
+    note: string,
+    warn: string,
+    error: string,
+}
+
+export struct BackupRow {
+    path: string,
+    summary: string,
+    when: string,
+    pc: string,
+}
+
+// The job that is running or just finished (backup, restore, optimize ...).
+export global JobState {
+    in-out property <string> owner;
+    in-out property <string> title;
+    in-out property <[StepRow]> steps;
+    in-out property <[string]> log;
+    in-out property <float> overall;
+    in-out property <string> eta;
+    in-out property <bool> running;
+    in-out property <bool> finished;
+    in-out property <bool> cancelled;
+    in-out property <bool> cancel-requested;
+    in-out property <string> summary;
+    in-out property <[ManualRow]> manual;
+    in-out property <[string]> warnings;
+    in-out property <bool> reboot-needed;
+    callback cancel();
+    callback open-url(string);
+}
+
+// Things the whole app shows (status cards, update banner, busy work).
+export global AppState {
+    in-out property <string> version;
+    in-out property <string> profile-name: "Default";
+    in-out property <string> last-backup: "No backup yet";
+    in-out property <string> fresh-install: "Not tracked yet";
+    in-out property <string> health: "No snapshot yet";
+    in-out property <bool> health-warn;
+    in-out property <bool> update-available;
+    in-out property <string> update-version;
+    in-out property <string> update-notes;
+    in-out property <bool> update-busy;
+    in-out property <string> update-status;
+    in-out property <string> toast;
+    callback update-now();
+    callback show-notes();
+    callback open-url(string);
+    callback open-path(string);
+}
