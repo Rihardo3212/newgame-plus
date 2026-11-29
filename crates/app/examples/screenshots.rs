@@ -104,13 +104,18 @@ fn fill_demo(ui: &AppWindow) {
     before.set_target(r"Saved to E:\NewGamePlus".into());
     let mut apps = card("apps", "Apps", true);
     apps.count = "34 found".into();
-    apps.chips = s(&["Steam", "Discord", "Firefox", "VLC media player"]);
-    apps.more = "+28".into();
+    apps.chips = s(&["Steam", "Discord", "Firefox"]);
+    apps.more = "+31".into();
     apps.note = "32 via winget · ".into();
     apps.warn = "2 need a manual install".into();
+    let mut saves = card("saves", "Game saves", true);
+    saves.count = "12 found".into();
+    saves.chips = s(&["Elden Ring", "Hades II", "Celeste"]);
+    saves.more = "+9".into();
+    saves.note = "3.4 GB · found by Ludusavi".into();
     before.set_categories(m(vec![
         apps,
-        card("saves", "Game saves", false),
+        saves,
         card("folders", "Folders", false),
         card("settings", "Settings", false),
     ]));
@@ -120,7 +125,7 @@ fn fill_demo(ui: &AppWindow) {
     let after = ui.global::<AfterState>();
     after.set_backups(m(vec![BackupRow {
         path: r"E:\NewGamePlus".into(),
-        summary: "34 apps (2 manual)".into(),
+        summary: "34 apps (2 manual) · 12 games (3.4 GB)".into(),
         when: "2 days ago".into(),
         pc: "GAMING-PC · Windows 11 24H2".into(),
     }]));

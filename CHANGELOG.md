@@ -7,6 +7,26 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+### Added
+- **Game saves** with [Ludusavi](https://github.com/mtkennerly/ludusavi):
+  Before reset lists the games it found (with total size) and backs their
+  saves up to `<backup>\saves`, with a `games.txt` list. After reset puts
+  them back where each game expects them.
+- Ludusavi is found next to `ngplus.exe`, in the backup's `tools\` folder, on
+  PATH or in winget's folders. When it's missing, the preview says so and it
+  is downloaded with winget when the job starts. A copy is kept in the backup,
+  so restoring saves works before winget is ready.
+- People who already use Ludusavi keep their own Ludusavi settings; everyone
+  else gets a private one in `%LOCALAPPDATA%\NewGamePlus\ludusavi`.
+- The restore preview warns when a game already has saves on this PC that
+  would be replaced.
+
+### Changed
+- Category cards show as many app and game names as fit, instead of
+  stretching the window.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
@@ -43,5 +63,6 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rihardo3212/newgame-plus/releases/tag/v0.2.0

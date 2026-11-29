@@ -32,6 +32,19 @@ folder first, `-Exe <path>` tests another build (for example a downloaded releas
 4. Start the sandbox again with the same script.
 5. **After reset** → pick the backup on B: → preview → restore.
 
+### Game saves
+
+The sandbox has no games, so Ludusavi finds nothing there. To test saves,
+make a fake one before step 2:
+
+1. Create `C:\FakeGame\save\slot1.sav` with any text in it.
+2. Open Ludusavi (`%LOCALAPPDATA%\Microsoft\WinGet\Links\ludusavi.exe` after the
+   first backup, or download it), go to **Custom games**, add a game with the
+   file path `C:/FakeGame/save/*`, and close it.
+3. Back up, close the sandbox, start it again, and restore: `slot1.sav` comes back.
+
+On a VM with a real game installed, nothing extra is needed.
+
 The command line works too:
 
 ```powershell

@@ -1,0 +1,9 @@
+# Helper programs NewGame+ uses but does not bundle.
+
+[ludusavi]
+# Ludusavi (MIT license) finds and backs up save files for 10,000+ games.
+# It is downloaded with winget on first use and cached in the backup's
+# tools\ folder, so restoring works before winget is ready.
+winget_id = "mtkennerly.ludusavi"
+exe = "ludusavi.exe"
+homepage = "https://github.com/mtkennerly/ludusavi"

@@ -69,8 +69,8 @@ It is a single portable `ngplus.exe`: put it on your backup drive and run it fro
 |---|---|---|
 | 0 | App skeleton: window, navigation, logging, CI | ✅ Done |
 | 1 | Apps backup and restore with winget | ✅ Done (v0.2.0) |
-| 2 | Game saves with Ludusavi | ⏳ Next |
-| 3 | Folders, settings tweaks with undo, reset guide | |
+| 2 | Game saves with Ludusavi | ✅ Done (v0.3.0) |
+| 3 | Folders, settings tweaks with undo, reset guide | ⏳ Next |
 | 4 | Debloat & Optimize presets, restore point, Undo all | |
 | 5 | Hardware detection and driver suggestions | |
 | 6 | PC Health snapshots and cleanup | |

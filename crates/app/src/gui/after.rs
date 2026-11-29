@@ -4,10 +4,12 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use ngplus_core::apps::SavedApps;
-use ngplus_core::backup_dir::{BackupDir, FoundBackup, Manifest, ago, find_backups};
+use ngplus_core::backup_dir::{BackupDir, FoundBackup, Manifest, ago, find_backups, plural};
 use ngplus_core::job::{JobLog, Step};
+use ngplus_core::paths::format_bytes;
 use ngplus_core::plan::{self, Part, RestoreOptions};
 use ngplus_core::profile::Profile;
+use ngplus_core::saves::SavesRestore;
 use ngplus_core::settings::Settings;
 use slint::{ComponentHandle, SharedString};
 
@@ -316,6 +318,22 @@ fn render(ui: &AppWindow) {
                     None => {}
                 }
             }
+            if *part == Part::Saves
+                && let Some(found) = s.selected.and_then(|i| s.backups.get(i))
+            {
+                if SavesRestore::has_saves(&found.dir) {
+                    let games = found.manifest.games.unwrap_or(0);
+                    c.count = plural(games, "game").into();
+                    c.note = format!(
+                        "{} · put back where each game expects them, by Ludusavi",
+                        format_bytes(found.manifest.saves_bytes.unwrap_or(0))
+                    )
+                    .into();
+                } else {
+                    c.error = "This backup has no game saves.".into();
+                    c.checked = false;
+                }
+            }
             cards.push(c);
         }
         let apps: Vec<CheckRow> = match &s.saved {
@@ -347,6 +365,7 @@ fn options(s: &After) -> Option<RestoreOptions> {
         .filter(|(i, (part, _))| part.available() && s.checked[*i])
         .map(|(_, (part, _))| *part)
         .filter(|p| *p != Part::Apps || matches!(s.saved, Some(Ok(_))))
+        .filter(|p| *p != Part::Saves || SavesRestore::has_saves(&found.dir))
         .collect();
     let skip_apps = match &s.saved {
         Some(Ok(saved)) => saved

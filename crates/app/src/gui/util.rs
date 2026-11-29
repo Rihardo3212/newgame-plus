@@ -86,11 +86,48 @@ pub fn card(key: &str, title: &str, available: bool, checked: bool) -> CategoryC
 
 /// First few names as chips plus "+N more".
 pub fn chips(names: &[String], max: usize) -> (ModelRc<SharedString>, SharedString) {
-    let shown = names.iter().take(max);
-    let more = if names.len() > max {
-        format!("+{} more", names.len() - max).into()
+    let count = fit_chips(names, max, CHIP_BUDGET);
+    let more = if names.len() > count {
+        format!("+{}", names.len() - count).into()
     } else {
         SharedString::new()
     };
-    (strings(shown), more)
+    (strings(names.iter().take(count)), more)
+}
+
+/// Roughly how many characters of chips fit on one line of a half-width card.
+const CHIP_BUDGET: usize = 34;
+
+/// How many names fit in `budget` characters (each chip costs a few extra
+/// for its padding), always at least one.
+fn fit_chips(names: &[String], max: usize, budget: usize) -> usize {
+    let mut used = 0;
+    let mut count = 0;
+    for name in names.iter().take(max) {
+        used += name.chars().count() + 4;
+        if count > 0 && used > budget {
+            break;
+        }
+        count += 1;
+    }
+    count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn chips_fit_the_budget() {
+        let short = names(&["Steam", "Discord", "Firefox", "VLC", "Git"]);
+        assert_eq!(fit_chips(&short, 4, 34), 3);
+        assert_eq!(fit_chips(&short, 2, 34), 2, "never more than max");
+        let long = names(&["A very long application name here", "Steam"]);
+        assert_eq!(fit_chips(&long, 4, 34), 1, "always shows at least one");
+        assert_eq!(fit_chips(&[], 4, 34), 0);
+    }
 }

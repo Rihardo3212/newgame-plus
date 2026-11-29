@@ -12,6 +12,7 @@ pub mod paths;
 pub mod plan;
 pub mod process;
 pub mod profile;
+pub mod saves;
 pub mod settings;
 pub mod system;
 

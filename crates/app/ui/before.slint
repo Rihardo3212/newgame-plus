@@ -76,15 +76,21 @@ component CategoryView inherits Card {
             font-size: Theme.font-size-small;
         }
 
-        if root.card.chips.length > 0: HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            for chip in root.card.chips: Chip {
-                text: chip;
-            }
-            if root.card.more != "": Chip {
-                text: root.card.more;
-                muted: true;
+        // Clipped, so long names never make the card wider than the window.
+        if root.card.chips.length > 0: Rectangle {
+            min-width: 0px;
+            height: chip-row.preferred-height;
+            clip: true;
+            chip-row := HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for chip in root.card.chips: Chip {
+                    text: chip;
+                }
+                if root.card.more != "": Chip {
+                    text: root.card.more;
+                    muted: true;
+                }
             }
         }
 

@@ -6,8 +6,10 @@ use std::sync::{Arc, Mutex};
 use ngplus_core::apps::AppsBackup;
 use ngplus_core::backup_dir::{BackupDir, ago, check_location};
 use ngplus_core::job::{JobLog, Preview, Step};
+use ngplus_core::paths::format_bytes;
 use ngplus_core::plan::{FinishBackup, Part};
 use ngplus_core::profile::Profile;
+use ngplus_core::saves::SavesBackup;
 use ngplus_core::settings::Settings;
 use ngplus_core::system::Drive;
 use slint::{ComponentHandle, SharedString};
@@ -30,8 +32,20 @@ struct Before {
     checked: [bool; 4],
     apps_step: Arc<Mutex<Option<AppsBackup>>>,
     apps_preview: Option<Result<Preview, String>>,
-    scanning: bool,
+    saves_step: Arc<Mutex<Option<SavesBackup>>>,
+    saves_preview: Option<Result<Preview, String>>,
+    saves_info: Option<SavesInfo>,
+    /// Background scans still running.
+    scanning: u8,
     scanned: bool,
+}
+
+/// What the saves scan found, for the card.
+#[derive(Clone)]
+struct SavesInfo {
+    has_ludusavi: bool,
+    names: Vec<String>,
+    bytes: u64,
 }
 
 thread_local! {
@@ -42,7 +56,10 @@ thread_local! {
         checked: [true; 4],
         apps_step: Arc::new(Mutex::new(None)),
         apps_preview: None,
-        scanning: false,
+        saves_step: Arc::new(Mutex::new(None)),
+        saves_preview: None,
+        saves_info: None,
+        scanning: 0,
         scanned: false,
     });
 }
@@ -204,35 +221,95 @@ fn select_drive(ui: &AppWindow, index: usize) {
     render(ui);
 }
 
-/// Scans what can be backed up (in the background).
+/// Scans what can be backed up (in the background): apps and game saves run
+/// side by side.
 fn scan(ui: &AppWindow) {
-    let (already, skip, slot) = with(|s| {
-        let already = s.scanning || s.scanned;
-        if !already {
-            s.scanning = true;
-            s.apps_preview = None;
+    let start = with(|s| {
+        if s.scanning > 0 || s.scanned {
+            return None;
         }
-        (already, s.profile.apps.skip.clone(), s.apps_step.clone())
+        s.apps_preview = None;
+        s.saves_preview = None;
+        s.saves_info = None;
+        let saves = s.profile.saves.enabled && Part::Saves.available();
+        s.scanning = if saves { 2 } else { 1 };
+        Some((
+            s.profile.apps.skip.clone(),
+            s.apps_step.clone(),
+            saves.then(|| s.saves_step.clone()),
+        ))
     });
-    if already {
+    let Some((skip, apps_slot, saves_slot)) = start else {
         return;
-    }
+    };
     render(ui);
+
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         // The backup folder is set when the user starts; any path works for scanning.
         let mut step = AppsBackup::new(BackupDir::new("."), skip);
         let preview = step.preview().map_err(|e| e.to_string());
-        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
+        *apps_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            with(|s| {
-                s.apps_preview = Some(preview);
-                s.scanning = false;
-                s.scanned = true;
-            });
-            render(&ui);
+            with(|s| s.apps_preview = Some(preview));
+            scan_done(&ui);
         });
     });
+
+    if let Some(slot) = saves_slot {
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let mut step = SavesBackup::new(BackupDir::new("."));
+            let preview = step.preview().map_err(|e| e.to_string());
+            let info = SavesInfo {
+                has_ludusavi: step.has_ludusavi(),
+                names: step.scan().map(|s| s.names()).unwrap_or_default(),
+                bytes: step.scan().map(|s| s.total_bytes()).unwrap_or(0),
+            };
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                with(|s| {
+                    s.saves_preview = Some(preview);
+                    s.saves_info = Some(info);
+                });
+                scan_done(&ui);
+            });
+        });
+    }
+}
+
+fn scan_done(ui: &AppWindow) {
+    with(|s| {
+        s.scanning = s.scanning.saturating_sub(1);
+        if s.scanning == 0 {
+            s.scanned = true;
+        }
+    });
+    render(ui);
+}
+
+fn saves_card(c: &mut crate::CategoryCard, s: &Before) {
+    if !s.profile.saves.enabled {
+        c.note = "Turned off in your profile.".into();
+        c.checked = false;
+        return;
+    }
+    match (&s.saves_preview, &s.saves_info) {
+        (Some(Err(e)), _) => c.error = e.as_str().into(),
+        (Some(Ok(_)), Some(info)) if !info.has_ludusavi => {
+            c.note = "Uses Ludusavi, a free game save tool. It is downloaded with winget \
+                      when the backup starts."
+                .into();
+        }
+        (Some(Ok(_)), Some(info)) => {
+            c.count = format!("{} found", info.names.len()).into();
+            let (chips, more) = chips(&info.names, 4);
+            c.chips = chips;
+            c.more = more;
+            c.note = format!("{} · found by Ludusavi", format_bytes(info.bytes)).into();
+        }
+        _ => c.busy = true,
+    }
 }
 
 fn render(ui: &AppWindow) {
@@ -269,14 +346,19 @@ fn render(ui: &AppWindow) {
                     Some(Err(e)) => c.error = e.as_str().into(),
                 }
             }
+            if *part == Part::Saves && part.available() {
+                saves_card(&mut c, s);
+            }
             cards.push(c);
         }
         let any = CARDS.iter().enumerate().any(|(i, (part, _))| {
             part.available()
                 && s.checked[i]
                 && !(*part == Part::Apps && matches!(s.apps_preview, Some(Err(_))))
+                && !(*part == Part::Saves
+                    && (!s.profile.saves.enabled || matches!(s.saves_preview, Some(Err(_)))))
         });
-        (cards, s.backup.is_some() && any, s.scanning)
+        (cards, s.backup.is_some() && any, s.scanning > 0)
     });
     state.set_categories(model(cards));
     state.set_can_continue(can_continue);
@@ -310,6 +392,11 @@ fn make_preview(ui: &AppWindow) {
         {
             out.push(section("Apps", p));
         }
+        if parts.contains(&Part::Saves)
+            && let Some(p) = &s.saves_preview
+        {
+            out.push(section("Game saves", p));
+        }
         let mut finish = FinishBackup::new(backup, s.profile.clone());
         out.push(section(
             "NewGame+ itself",
@@ -333,6 +420,15 @@ fn run(ui: &AppWindow) {
         if parts.contains(&Part::Apps) {
             let mut step = s
                 .apps_step
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()?;
+            step.set_backup(backup.clone());
+            steps.push(Box::new(step));
+        }
+        if parts.contains(&Part::Saves) && s.profile.saves.enabled {
+            let mut step = s
+                .saves_step
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .take()?;

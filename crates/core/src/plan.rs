@@ -49,7 +49,7 @@ impl Part {
 
     /// Parts that exist in this version of the app.
     pub fn available(self) -> bool {
-        matches!(self, Part::Apps)
+        matches!(self, Part::Apps | Part::Saves)
     }
 }
 
@@ -144,6 +144,11 @@ pub fn backup_steps(opts: &BackupOptions) -> Vec<Box<dyn Step>> {
             opts.profile.apps.skip.clone(),
         )));
     }
+    if opts.parts.contains(&Part::Saves) && opts.profile.saves.enabled {
+        steps.push(Box::new(crate::saves::SavesBackup::new(
+            opts.backup.clone(),
+        )));
+    }
     steps.push(Box::new(FinishBackup::new(
         opts.backup.clone(),
         opts.profile.clone(),
@@ -171,6 +176,11 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
         skip.extend(opts.skip_apps.iter().cloned());
         let list = crate::apps::plan_install(&saved.apps, &opts.profile.apps.extra, &skip);
         steps.push(Box::new(crate::apps::AppsRestore::new(list, saved.manual)));
+    }
+    if opts.parts.contains(&Part::Saves) && crate::saves::SavesRestore::has_saves(&opts.backup) {
+        steps.push(Box::new(crate::saves::SavesRestore::new(
+            opts.backup.clone(),
+        )));
     }
     Ok(steps)
 }
