@@ -7,6 +7,8 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-11-30
+
 ### Fixed
 - **Prepare USB** did nothing on current Windows 11 setup: the answer file
   had no `windowsPE` section, so setup ignored it and showed every screen.
@@ -289,7 +291,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.1...v0.9.0
