@@ -7,6 +7,8 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
 ### Changed
 - A job asks Windows for admin permission **once**. Before, Debloat &
   Optimize could ask up to three times (restore point, apps for new users,
@@ -335,7 +337,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.10.0...v0.11.0
