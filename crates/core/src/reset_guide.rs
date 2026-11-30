@@ -260,7 +260,13 @@ pub fn system_disk() -> Result<SystemDisk> {
 /// `C:\Windows.old` from the previous install, if it's there.
 pub fn windows_old() -> Option<PathBuf> {
     let path = PathBuf::from(format!(r"{}\Windows.old", crate::paths::windows_drive()));
-    path.is_dir().then_some(path)
+    holds_old_windows(&path).then_some(path)
+}
+
+/// Setup can leave an empty `Windows.old` behind even after a clean install
+/// on a formatted drive, so only count it when the old system is inside.
+fn holds_old_windows(path: &std::path::Path) -> bool {
+    path.join("Windows").is_dir() || path.join("Users").is_dir()
 }
 
 #[cfg(test)]
@@ -275,6 +281,16 @@ mod tests {
         );
         assert_eq!(build_from_version("10.0.22631.2861"), Some(22631));
         assert_eq!(build_from_version(""), None);
+    }
+
+    #[test]
+    fn empty_windows_old_is_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("Windows.old");
+        std::fs::create_dir(&old).unwrap();
+        assert!(!holds_old_windows(&old));
+        std::fs::create_dir(old.join("Users")).unwrap();
+        assert!(holds_old_windows(&old));
     }
 
     #[test]

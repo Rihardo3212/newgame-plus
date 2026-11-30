@@ -673,6 +673,51 @@ pub struct LaunchersRestore {
     is_epic_running: fn() -> bool,
     /// winget IDs in the backup's app list (which launchers were installed).
     winget_ids: Vec<String>,
+    /// Drive roots to look on when a game drive got a new letter.
+    roots: Vec<String>,
+    /// Folders found under a new drive letter: (saved path, path now).
+    moved: Vec<(String, String)>,
+}
+
+/// Every possible drive root, `A:` to `Z:`.
+fn drive_roots() -> Vec<String> {
+    ('A'..='Z').map(|c| format!("{c}:")).collect()
+}
+
+/// A reinstall can give the games drive a new letter (G: becomes D:). Looks
+/// for `path` on the other roots and returns it only if exactly one has it.
+fn find_moved(path: &str, roots: &[String]) -> Option<String> {
+    let (root, rest) = path.split_at_checked(2)?;
+    if !root.ends_with(':') || rest.is_empty() {
+        return None;
+    }
+    let mut found = roots
+        .iter()
+        .filter(|r| !r.eq_ignore_ascii_case(root))
+        .map(|r| format!("{r}{rest}"))
+        .filter(|p| Path::new(p).is_dir());
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
+/// Replaces the `old` folder prefix with `new` in every string in `v`.
+fn repath_json(v: &mut serde_json::Value, old: &str, new: &str) {
+    match v {
+        serde_json::Value::String(s) => {
+            let norm = s.replace('/', "\\");
+            let old = old.replace('/', "\\");
+            if norm.len() >= old.len()
+                && norm.is_char_boundary(old.len())
+                && norm[..old.len()].eq_ignore_ascii_case(&old)
+                && (norm.len() == old.len() || norm[old.len()..].starts_with('\\'))
+            {
+                *s = format!("{new}{}", &norm[old.len()..]);
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| repath_json(x, old, new)),
+        serde_json::Value::Object(o) => o.values_mut().for_each(|x| repath_json(x, old, new)),
+        _ => {}
+    }
 }
 
 impl LaunchersRestore {
@@ -688,6 +733,8 @@ impl LaunchersRestore {
             journal_path: EpicJournal::default_path().ok(),
             is_epic_running: epic_running,
             winget_ids,
+            roots: drive_roots(),
+            moved: Vec::new(),
         })
     }
 
@@ -700,7 +747,42 @@ impl LaunchersRestore {
             journal_path: Some(journal),
             is_epic_running: || false,
             winget_ids: Vec::new(),
+            roots: Vec::new(),
+            moved: Vec::new(),
         })
+    }
+
+    /// Points saved folders that aren't where they were to the same folder
+    /// under a new drive letter, if there is one.
+    fn relocate(&mut self) {
+        let roots = &self.roots;
+        let mut moved = Vec::new();
+        let mut fix = |path: &mut String| {
+            if Path::new(path.as_str()).is_dir() {
+                return;
+            }
+            if let Some(new) = find_moved(path, roots) {
+                moved.push((std::mem::replace(path, new.clone()), new));
+            }
+        };
+        for g in &mut self.saved.epic {
+            fix(&mut g.install_location);
+        }
+        for lib in &mut self.saved.steam {
+            fix(&mut lib.path);
+        }
+        for g in &mut self.saved.gog {
+            fix(&mut g.path);
+        }
+        self.moved.extend(moved);
+    }
+
+    /// The saved path of a folder that moved to `now`.
+    fn moved_from(&self, now: &str) -> Option<&str> {
+        self.moved
+            .iter()
+            .find(|(_, n)| n == now)
+            .map(|(old, _)| old.as_str())
     }
 
     fn epic_plan(&self) -> Vec<(EpicGame, EpicPlan)> {
@@ -792,11 +874,27 @@ impl LaunchersRestore {
             if target.exists() {
                 continue;
             }
-            std::fs::copy(&source, &target).map_err(|e| Error::io("could not copy", &source, e))?;
-            ctx.log(format!(
-                "Epic: re-linked {} ({})",
-                g.name, g.install_location
-            ));
+            if let Some(old) = self.moved_from(&g.install_location) {
+                let text = std::fs::read_to_string(&source)
+                    .map_err(|e| Error::io("could not read", &source, e))?;
+                let mut item: serde_json::Value = serde_json::from_str(&text)
+                    .map_err(|e| Error::parse(source.display(), e.to_string()))?;
+                repath_json(&mut item, old, &g.install_location);
+                let text =
+                    serde_json::to_string_pretty(&item).map_err(|e| Error::msg(e.to_string()))?;
+                crate::error::write_string(&target, &text)?;
+                ctx.log(format!(
+                    "Epic: re-linked {} ({}, was {old})",
+                    g.name, g.install_location
+                ));
+            } else {
+                std::fs::copy(&source, &target)
+                    .map_err(|e| Error::io("could not copy", &source, e))?;
+                ctx.log(format!(
+                    "Epic: re-linked {} ({})",
+                    g.name, g.install_location
+                ));
+            }
             journal.added_manifests.push(target);
         }
 
@@ -812,9 +910,13 @@ impl LaunchersRestore {
             return Err(Error::parse(dat.display(), "no InstallationList"));
         };
         for g in games {
-            let Ok(entry) = serde_json::from_str::<serde_json::Value>(&g.installed_entry) else {
+            let Ok(mut entry) = serde_json::from_str::<serde_json::Value>(&g.installed_entry)
+            else {
                 continue;
             };
+            if let Some(old) = self.moved_from(&g.install_location) {
+                repath_json(&mut entry, old, &g.install_location);
+            }
             if list
                 .iter()
                 .any(|e| entry_app_name(e).eq_ignore_ascii_case(&g.app_name))
@@ -838,6 +940,7 @@ impl Step for LaunchersRestore {
     }
 
     fn preview(&mut self) -> Result<Preview> {
+        self.relocate();
         let mut items = Vec::new();
         let running = (self.is_epic_running)();
         let mut relink = 0;
@@ -849,9 +952,16 @@ impl Step for LaunchersRestore {
                 ),
                 EpicPlan::Relink => {
                     relink += 1;
+                    let was = self
+                        .moved_from(&g.install_location)
+                        .map(|old| format!(" (was {old})"))
+                        .unwrap_or_default();
                     (
                         ItemKind::Add,
-                        format!("{} · shows as installed in Epic again", g.install_location),
+                        format!(
+                            "{}{was} · shows as installed in Epic again",
+                            g.install_location
+                        ),
                     )
                 }
                 EpicPlan::Known => (ItemKind::Info, "Epic already lists it".to_string()),
@@ -887,6 +997,10 @@ impl Step for LaunchersRestore {
     }
 
     fn run(&mut self, ctx: &StepContext) -> Result<StepReport> {
+        self.relocate();
+        for (old, new) in &self.moved {
+            ctx.log(format!("{old} is now {new}"));
+        }
         let plan = self.epic_plan();
         let to_relink: Vec<EpicGame> = plan
             .iter()
@@ -1209,6 +1323,90 @@ mod tests {
         assert_eq!(names, ["Other"], "the user's own entries stay");
         assert!(!journal.exists());
         assert!(game.is_dir(), "game files are never touched");
+    }
+
+    #[test]
+    fn games_on_a_drive_with_a_new_letter_are_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("newdrive").display().to_string();
+        let game = Path::new(&root).join("Epic Games").join("Example");
+        std::fs::create_dir_all(&game).unwrap();
+        let old = r"Q:\Epic Games\Example";
+        let backup = BackupDir::new(dir.path().join("backup"));
+        let epic_dir = backup.launchers_dir().join("epic");
+        std::fs::create_dir_all(&epic_dir).unwrap();
+        std::fs::write(
+            epic_dir.join("ABC.item"),
+            serde_json::json!({
+                "AppName": "ExampleApp",
+                "InstallLocation": old,
+                "ManifestLocation": format!(r"{old}\.egstore"),
+                "Other": r"C:\ProgramData\Epic",
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let saved = SavedLaunchers {
+            epic: vec![EpicGame {
+                name: "Example Game".into(),
+                app_name: "ExampleApp".into(),
+                install_location: old.into(),
+                manifest: "ABC.item".into(),
+                installed_entry:
+                    serde_json::json!({ "AppName": "ExampleApp", "InstallLocation": old })
+                        .to_string(),
+            }],
+            ..Default::default()
+        };
+        crate::error::write_toml(saved_path(&backup), &saved).unwrap();
+        let new_pc = EpicPaths {
+            root: dir.path().join("new"),
+        };
+        let mut restore =
+            LaunchersRestore::with(backup, new_pc.clone(), dir.path().join("j.toml")).unwrap();
+        restore.roots = vec!["Q:".into(), root.clone()];
+        let preview = restore.preview().unwrap();
+        assert!(
+            preview.summary.starts_with("Re-link 1 game"),
+            "{}",
+            preview.summary
+        );
+        assert!(
+            preview.items[0]
+                .detail
+                .contains(r"was Q:\Epic Games\Example")
+        );
+        let report = ctx_run(&mut restore);
+        assert!(report.summary.starts_with("1 game re-linked"));
+
+        let now = game.display().to_string();
+        let item: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(new_pc.manifests().join("ABC.item")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(item["InstallLocation"], now.as_str());
+        assert_eq!(
+            item["ManifestLocation"],
+            format!(r"{now}\.egstore").as_str()
+        );
+        assert_eq!(item["Other"], r"C:\ProgramData\Epic");
+        let list = installed_list(&new_pc);
+        assert_eq!(list[0]["InstallLocation"], now.as_str());
+    }
+
+    #[test]
+    fn moved_folders_need_one_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a").display().to_string();
+        let b = dir.path().join("b").display().to_string();
+        std::fs::create_dir_all(Path::new(&a).join("Games")).unwrap();
+        assert_eq!(
+            find_moved(r"Q:\Games", &[a.clone(), b.clone()]),
+            Some(format!(r"{a}\Games"))
+        );
+        std::fs::create_dir_all(Path::new(&b).join("Games")).unwrap();
+        assert_eq!(find_moved(r"Q:\Games", &[a, b]), None, "two drives have it");
+        assert_eq!(find_moved(r"\\server\share", &[]), None);
     }
 
     #[test]

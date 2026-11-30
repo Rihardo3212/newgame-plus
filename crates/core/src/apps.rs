@@ -127,7 +127,32 @@ pub struct ManualApp {
 }
 
 /// Checks that winget is installed and returns its version.
+///
+/// Right after a fresh install, winget only appears once the Store has
+/// registered App Installer in the background, which can take a while. If
+/// it's missing, ask Windows to register it now (the command Microsoft's
+/// winget docs give for this) and check again.
 pub fn winget_version() -> Result<String> {
+    match winget_version_once() {
+        Err(Error::NotInstalled(_)) => {
+            let registered = process::powershell(
+                "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe",
+            );
+            if registered.as_ref().is_ok_and(|o| o.success())
+                && let Ok(v) = winget_version_once()
+            {
+                return Ok(v);
+            }
+            Err(Error::msg(
+                "winget is missing or too old. Update \"App Installer\" from the Microsoft Store \
+                 (https://apps.microsoft.com/detail/9NBLGGH4NNS1), then try again.",
+            ))
+        }
+        other => other,
+    }
+}
+
+fn winget_version_once() -> Result<String> {
     let mut cmd = process::command("winget");
     cmd.arg("--version");
     match process::run(cmd) {
@@ -138,10 +163,6 @@ pub fn winget_version() -> Result<String> {
                 .unwrap_or("unknown error")
                 .into(),
         }),
-        Err(Error::NotInstalled(_)) => Err(Error::msg(
-            "winget is missing or too old. Update \"App Installer\" from the Microsoft Store \
-             (https://apps.microsoft.com/detail/9NBLGGH4NNS1), then try again.",
-        )),
         Err(e) => Err(e),
     }
 }
@@ -361,7 +382,12 @@ fn write_manual_txt(path: &Path, manual: &[ManualApp]) -> Result<()> {
 
 /// Reads `apps\apps.toml` from a backup.
 pub fn read_saved(backup: &BackupDir) -> Result<SavedApps> {
-    crate::error::read_toml(backup.apps_dir().join("apps.toml"))
+    let mut saved: SavedApps = crate::error::read_toml(backup.apps_dir().join("apps.toml"))?;
+    // Backups made by older versions may hold Windows parts the current
+    // rules leave out; drop them here too.
+    saved.apps.retain(|a| !is_system_package(&a.id));
+    saved.manual.retain(|m| !rules().ignore.is_match(&m.name));
+    Ok(saved)
 }
 
 // ---------------------------------------------------------------------------
@@ -720,6 +746,10 @@ mod tests {
             "microsoft.vclibs.14",
             "Microsoft.WindowsAppRuntime.1.8",
             "Microsoft.UI.Xaml.2.8",
+            // Seen in a backup of a fresh Windows 11 26300.
+            "Microsoft.DotNet.Native.Runtime",
+            "Microsoft.Edge",
+            "Microsoft.OneDrive",
         ] {
             assert!(is_system_package(id), "{id}");
         }
@@ -727,6 +757,7 @@ mod tests {
             "7zip.7zip",
             "Microsoft.VisualStudioCode",
             "Microsoft.VCRedist.2015+.x64",
+            "Microsoft.EdgeDriver",
         ] {
             assert!(!is_system_package(id), "{id}");
         }
@@ -868,6 +899,42 @@ Some Tool       ARP\\Machine\\X64\\x  1.0
         );
         let ids: Vec<&str> = plan.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(ids, ["Git.Git", "Valve.Steam"]);
+    }
+
+    #[test]
+    fn old_backups_drop_windows_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let backup = BackupDir::new(dir.path());
+        let saved = SavedApps {
+            apps: vec![
+                SavedApp {
+                    id: "Microsoft.Edge".into(),
+                    name: "Microsoft Edge".into(),
+                    source: "winget".into(),
+                },
+                SavedApp {
+                    id: "7zip.7zip".into(),
+                    name: "7-Zip".into(),
+                    source: "winget".into(),
+                },
+            ],
+            manual: vec![
+                ManualApp {
+                    name: "Microsoft Windows Application Compatibi…".into(),
+                    version: "1".into(),
+                },
+                ManualApp {
+                    name: "Old Tool".into(),
+                    version: "2".into(),
+                },
+            ],
+        };
+        crate::error::write_toml(backup.apps_dir().join("apps.toml"), &saved).unwrap();
+        let read = read_saved(&backup).unwrap();
+        assert_eq!(read.apps.len(), 1);
+        assert_eq!(read.apps[0].id, "7zip.7zip");
+        assert_eq!(read.manual.len(), 1);
+        assert_eq!(read.manual[0].name, "Old Tool");
     }
 
     #[test]

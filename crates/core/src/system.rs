@@ -134,7 +134,8 @@ struct RawDisk {
     file_system: Option<String>,
 }
 
-/// Lists drives that have a file system (skips empty card readers / DVD drives).
+/// Lists drives that have a file system and can be written to (skips empty
+/// card readers and every CD/DVD drive, even one with a disc in it).
 pub fn list_drives() -> Result<Vec<Drive>> {
     let raw: Vec<RawDisk> = process::powershell_json(
         "Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,DriveType,Size,FreeSpace,VolumeName,FileSystem",
@@ -148,7 +149,9 @@ fn drives_from_raw(raw: Vec<RawDisk>, windows_drive: &str) -> Vec<Drive> {
         .filter_map(|d| {
             let letter = d.device_id?.to_ascii_uppercase();
             let size = d.size.unwrap_or(0);
-            if size == 0 {
+            // 5 = CD/DVD: a Windows install disc has a size too, but a
+            // backup can't go there.
+            if size == 0 || d.drive_type == Some(5) {
                 return None;
             }
             let kind = match d.drive_type.unwrap_or(0) {
@@ -181,6 +184,7 @@ mod tests {
         let raw: Vec<RawDisk> = serde_json::from_str(
             r#"[{"DeviceID":"C:","DriveType":3,"Size":250000000000,"FreeSpace":60000000000,"VolumeName":"","FileSystem":"NTFS"},
                 {"DeviceID":"E:","DriveType":5,"Size":null,"FreeSpace":null,"VolumeName":null,"FileSystem":null},
+                {"DeviceID":"F:","DriveType":5,"Size":6000000000,"FreeSpace":0,"VolumeName":"CCCOMA_X64FRE","FileSystem":"UDF"},
                 {"DeviceID":"D:","DriveType":3,"Size":2000000000000,"FreeSpace":1200000000000,"VolumeName":"Games","FileSystem":"NTFS"}]"#,
         )
         .unwrap();

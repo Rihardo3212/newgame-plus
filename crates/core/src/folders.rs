@@ -105,8 +105,15 @@ fn is_cloud_only(_: &std::fs::Metadata) -> bool {
     false
 }
 
+/// Files Windows makes in every folder by itself (folder icon and name,
+/// thumbnail cache). A fresh install has its own, so they are not copied.
+fn is_windows_made(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.eq_ignore_ascii_case("desktop.ini") || name.eq_ignore_ascii_case("thumbs.db")
+}
+
 /// Lists the files under `root`, skipping excluded paths (a matching folder
-/// skips everything in it) and cloud-only files.
+/// skips everything in it), cloud-only files and Windows' own folder files.
 pub fn scan(root: &Path, exclude: &GlobSet) -> FolderScan {
     let mut out = FolderScan::default();
     let mut walker = walkdir::WalkDir::new(root).follow_links(false).into_iter();
@@ -131,7 +138,7 @@ pub fn scan(root: &Path, exclude: &GlobSet) -> FolderScan {
             }
             continue;
         }
-        if !entry.file_type().is_file() {
+        if !entry.file_type().is_file() || is_windows_made(entry.file_name()) {
             continue;
         }
         match entry.metadata() {
@@ -629,6 +636,8 @@ mod tests {
         write(&root.join("proj/node_modules/x/y.js"), "y");
         write(&root.join("proj/src/main.rs"), "m");
         write(&root.join("My Games/Foo/Cache/c.bin"), "c");
+        write(&root.join("desktop.ini"), "[.ShellClassInfo]");
+        write(&root.join("proj/src/Thumbs.db"), "t");
         let ex = exclude_set(&[
             r"**\node_modules".to_string(),
             r"My Games\**\Cache".to_string(),

@@ -7,6 +7,31 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-11-30
+
+Found in a full reset test in a virtual machine (backup, clean reinstall
+from USB settings, After reset).
+
+### Fixed
+- **After reset** works when winget isn't ready yet. Right after a clean
+  install, the Microsoft Store registers winget in the background, which can
+  take a while; NewGame+ now asks Windows to register it straight away
+  instead of saying winget is missing.
+- Epic games on a second drive are re-linked even when that drive got a new
+  letter after the reinstall (for example G: became D:). NewGame+ finds the
+  same folder on the other drives and points Epic's records at it.
+- **Before reset** no longer offers a CD/DVD drive (such as the Windows
+  install disc) as the backup drive.
+- Microsoft Edge, Edge WebView2, OneDrive and .NET Native frameworks are no
+  longer saved as apps to reinstall; Windows 11 already has them. Backups
+  made with older versions are cleaned up the same way when read.
+- "Microsoft Windows Application Compatibility…" no longer shows up as an
+  app to install by hand (winget cuts its name short).
+- The "Your old Windows is still in C:\Windows.old" notice no longer shows
+  after a clean install that left an empty `Windows.old` folder.
+- `desktop.ini` and `Thumbs.db` are no longer backed up with folders, so
+  restoring Documents or Pictures no longer reports them as "1 file differs".
+
 ## [0.12.0] - 2026-11-30
 
 ### Changed
@@ -337,7 +362,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.0...v0.11.1

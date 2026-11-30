@@ -11,7 +11,8 @@ manual_ignore = [
   "Microsoft Edge*",
   "Microsoft OneDrive*",
   "Microsoft Update Health Tools*",
-  "Microsoft Windows Application Compatibility*",
+  # winget cuts long names short ("...Compatibi…"), so keep patterns short.
+  "Microsoft Windows Application Compat*",
   "Microsoft GameInput*",
   "Microsoft Teams Meeting Add-in*",
   "Windows Software Development Kit*",
@@ -32,7 +33,12 @@ id_ignore = [
   "Microsoft.UI.Xaml.*",
   "Microsoft.WindowsAppRuntime.*",
   "Microsoft.NET.Native.*",
+  "Microsoft.DotNet.Native.*",
   "Microsoft.DesktopAppInstaller",
+  # Always part of Windows 11.
+  "Microsoft.Edge",
+  "Microsoft.EdgeWebView2Runtime",
+  "Microsoft.OneDrive",
 ]
 
 # Drivers come back through Windows Update or the Drivers step, so they
