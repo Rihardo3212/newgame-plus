@@ -1239,6 +1239,8 @@ impl Step for HealthUndoStep {
 pub struct CleanupSize {
     pub files: usize,
     pub bytes: u64,
+    /// Files that couldn't be deleted (in use); only set by a cleanup run.
+    pub skipped: usize,
 }
 
 fn expand_target(path: &str) -> Option<PathBuf> {
@@ -1313,6 +1315,8 @@ fn clean_paths(target: &CleanupTarget, roots: &[PathBuf]) -> CleanupSize {
             if std::fs::remove_file(&path).is_ok() {
                 freed.files += 1;
                 freed.bytes += len;
+            } else {
+                freed.skipped += 1;
             }
         }
         let dirs: Vec<PathBuf> = walkdir::WalkDir::new(root)
@@ -1403,20 +1407,29 @@ impl Step for CleanupStep {
             ctx.progress(i as f32 / n as f32, format!("Clearing {}…", t.name));
             let freed = clean_paths(t, roots);
             ctx.log(format!(
-                "cleanup {}: {} files, {}",
+                "cleanup {}: {} files, {}, {} in use (skipped)",
                 t.id,
                 freed.files,
-                format_bytes(freed.bytes)
+                format_bytes(freed.bytes),
+                freed.skipped
             ));
             total.files += freed.files;
             total.bytes += freed.bytes;
+            total.skipped += freed.skipped;
         }
         ctx.progress(1.0, "Done");
-        Ok(StepReport::new(format!(
+        let mut summary = format!(
             "Freed {} ({})",
             format_bytes(total.bytes),
             plural(total.files, "file")
-        )))
+        );
+        if total.skipped > 0 {
+            summary.push_str(&format!(
+                " · {} in use, left alone",
+                plural(total.skipped, "file")
+            ));
+        }
+        Ok(StepReport::new(summary))
     }
 }
 
@@ -1744,6 +1757,38 @@ mod tests {
             measure_paths(&old_only, std::slice::from_ref(&cache)).files,
             0
         );
+    }
+
+    #[test]
+    fn cleanup_reports_files_in_use() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("free.bin"), "x").unwrap();
+        let locked_path = cache.join("locked.bin");
+        std::fs::write(&locked_path, "y").unwrap();
+        // No FILE_SHARE_DELETE: deleting fails while this handle is open.
+        let _locked = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&locked_path)
+            .unwrap();
+        let target = CleanupTarget {
+            id: "test".into(),
+            name: "Test cache".into(),
+            paths: vec![],
+            min_age_hours: 0,
+        };
+        let mut step = CleanupStep::with_roots(target, vec![cache.clone()]);
+        let report = ctx_run(&mut step);
+        assert!(
+            report.summary.contains("1 file in use"),
+            "{}",
+            report.summary
+        );
+        assert!(locked_path.is_file());
+        assert!(!cache.join("free.bin").exists());
     }
 
     #[test]

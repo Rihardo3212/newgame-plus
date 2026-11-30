@@ -12,6 +12,10 @@ Versions below 1.0 are pre-releases for testing.
   (startup entries, services to Manual, scheduled tasks), like clicking each
   Disable button. Undo with `ngplus health --undo-all`.
 
+### Changed
+- Cleanup says how many files were in use and left alone, instead of only
+  showing less space freed than expected.
+
 ## [0.8.1] - 2026-11-30
 
 ### Fixed

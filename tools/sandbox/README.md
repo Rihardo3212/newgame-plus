@@ -77,7 +77,7 @@ before it gets to installing. The sandbox can't reinstall itself.
 
 This changes Windows itself, so test it here or in a VM, never on your own
 PC. Windows Sandbox has no Store and very few preinstalled apps, so app
-removal is best tested on a fresh VM; the settings, power plan, restore
+removal is best tested on a fresh VM ([tools/vm](../vm/README.md)); the settings, power plan, restore
 point and Undo all work in the sandbox too.
 
 1. Open **Debloat & Optimize**. Each card shows what would change
