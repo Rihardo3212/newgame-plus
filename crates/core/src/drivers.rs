@@ -1,10 +1,13 @@
 //! Driver suggestions (PLAN.md 5.6): from the detected hardware to the right
-//! download pages in `data/drivers.toml`. NewGame+ only opens the pages.
+//! download pages in `data/drivers.toml`. NewGame+ opens the pages, and can
+//! install a maker's driver app (NVIDIA app, Intel DSA) with winget after a
+//! preview. It never installs drivers itself.
 
 use std::sync::OnceLock;
 
 use serde::Deserialize;
 
+use crate::apps::{AppsRestore, SavedApp};
 use crate::error::{Error, Result};
 use crate::hardware::Hardware;
 use crate::job::{ItemKind, ManualItem, Preview, PreviewItem, Step, StepContext, StepReport};
@@ -17,6 +20,22 @@ pub struct Link {
     pub url: String,
     #[serde(default)]
     pub detail: String,
+    /// The maker's driver app, as a winget ID.
+    #[serde(default)]
+    pub app: Option<String>,
+    /// "winget" or "msstore".
+    #[serde(default)]
+    pub app_source: Option<String>,
+}
+
+impl Link {
+    fn saved_app(&self) -> Option<SavedApp> {
+        self.app.as_ref().map(|id| SavedApp {
+            id: id.clone(),
+            name: self.title.clone(),
+            source: self.app_source.clone().unwrap_or_else(|| "winget".into()),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -70,6 +89,21 @@ impl DriverCatalog {
         for url in links {
             if !url.starts_with("https://") {
                 return Err(Error::parse("drivers.toml", format!("not https: {url}")));
+            }
+        }
+        let apps = c
+            .gpu
+            .iter()
+            .map(|g| &g.link)
+            .chain(c.cpu.iter().map(|r| &r.link));
+        for link in apps {
+            if let Some(source) = &link.app_source
+                && !matches!(source.as_str(), "winget" | "msstore")
+            {
+                return Err(Error::parse(
+                    "drivers.toml",
+                    format!("unknown app_source: {source}"),
+                ));
             }
         }
         Ok(c)
@@ -135,6 +169,19 @@ pub struct Suggestion {
     pub detail: String,
     /// The device has no proper driver yet.
     pub urgent: bool,
+    /// The maker's driver app, installable with winget.
+    pub app: Option<SavedApp>,
+}
+
+/// The driver apps to offer for these suggestions, each once.
+pub fn driver_apps(list: &[Suggestion]) -> Vec<SavedApp> {
+    let mut out: Vec<SavedApp> = Vec::new();
+    for app in list.iter().filter_map(|s| s.app.as_ref()) {
+        if !out.iter().any(|a| a.id.eq_ignore_ascii_case(&app.id)) {
+            out.push(app.clone());
+        }
+    }
+    out
 }
 
 /// Driver pages for this hardware: Windows Update first, then graphics,
@@ -151,6 +198,7 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
         url: cat.windows_update.url.clone(),
         detail: cat.windows_update.detail.clone(),
         urgent: false,
+        app: None,
     }];
     let mut push = |s: Suggestion| {
         if let Some(existing) = out.iter_mut().find(|o| o.url == s.url) {
@@ -158,6 +206,9 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
             existing.device = format!("{}, {}", existing.device, s.device);
             existing.detail = format!("{} {}", existing.detail, s.detail);
             existing.urgent |= s.urgent;
+            if existing.app.is_none() {
+                existing.app = s.app;
+            }
         } else {
             out.push(s);
         }
@@ -187,6 +238,7 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
                     rule.link.detail.clone()
                 },
                 urgent: gpu.basic_driver,
+                app: rule.link.saved_app(),
             }),
             None if gpu.basic_driver => push(Suggestion {
                 component: Component::Graphics,
@@ -195,6 +247,7 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
                 url: cat.windows_update.url.clone(),
                 detail: "No graphics driver yet; Windows Update may find one.".into(),
                 urgent: true,
+                app: None,
             }),
             None => {}
         }
@@ -212,6 +265,7 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
             url: rule.link.url.clone(),
             detail: rule.link.detail.clone(),
             urgent: false,
+            app: rule.link.saved_app(),
         });
     }
 
@@ -237,6 +291,7 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
                 hw.pc_model
             ),
             urgent: false,
+            app: None,
         });
     } else if let Some(m) = board {
         push(Suggestion {
@@ -249,6 +304,7 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
                 hw.board_model
             ),
             urgent: false,
+            app: None,
         });
     }
     out
@@ -332,6 +388,102 @@ impl Step for DriverSuggestions {
     }
 }
 
+/// Installs the makers' driver apps (NVIDIA app, Intel Driver & Support
+/// Assistant) with winget. They then install the drivers themselves.
+pub struct DriverApps {
+    apps: Option<Vec<SavedApp>>,
+    inner: Option<AppsRestore>,
+}
+
+impl DriverApps {
+    /// Detects the hardware when the preview runs.
+    pub fn new() -> Self {
+        DriverApps {
+            apps: None,
+            inner: None,
+        }
+    }
+
+    /// These apps only (the Drivers screen's Install button, tests).
+    pub fn with_apps(apps: Vec<SavedApp>) -> Self {
+        DriverApps {
+            apps: Some(apps),
+            inner: None,
+        }
+    }
+
+    fn apps(&mut self) -> Result<&[SavedApp]> {
+        if self.apps.is_none() {
+            self.apps = Some(driver_apps(&suggest(&crate::hardware::detect()?)));
+        }
+        Ok(self.apps.as_deref().unwrap_or_default())
+    }
+
+    fn inner(&mut self) -> Result<Option<&mut AppsRestore>> {
+        let apps = self.apps()?.to_vec();
+        if apps.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(
+            self.inner
+                .get_or_insert_with(|| AppsRestore::new(apps, Vec::new())),
+        ))
+    }
+}
+
+impl Default for DriverApps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+const NO_WINGET: &str = "winget isn't ready yet, so open the driver pages instead";
+
+impl Step for DriverApps {
+    fn title(&self) -> String {
+        "Install driver apps".into()
+    }
+
+    fn preview(&mut self) -> Result<Preview> {
+        let Some(inner) = self.inner()? else {
+            return Ok(Preview {
+                summary: "No driver app for this hardware; the pages are listed instead".into(),
+                items: Vec::new(),
+            });
+        };
+        if crate::apps::winget_version().is_err() {
+            return Ok(Preview {
+                summary: NO_WINGET.into(),
+                items: vec![PreviewItem::new(
+                    ItemKind::Warning,
+                    "winget is missing",
+                    "Update App Installer from the Microsoft Store",
+                )],
+            });
+        }
+        let mut preview = inner.preview()?;
+        for item in &mut preview.items {
+            if item.kind == ItemKind::Add {
+                item.detail = format!("{}; it then installs the drivers", item.detail);
+            }
+        }
+        Ok(preview)
+    }
+
+    fn run(&mut self, ctx: &StepContext) -> Result<StepReport> {
+        let Some(inner) = self.inner()? else {
+            return Ok(StepReport::new("No driver app needed"));
+        };
+        if crate::apps::winget_version().is_err() {
+            ctx.log("winget is missing; driver apps skipped");
+            let mut report = StepReport::new("Driver apps skipped");
+            report.warnings.push(NO_WINGET.into());
+            return Ok(report);
+        }
+        inner.run(ctx)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,6 +535,36 @@ mod tests {
         assert!(list[1].device.contains("AMD Ryzen Example"));
         assert!(list[2].detail.contains("EXAMPLE B550"));
         assert!(list[2].url.contains("asus.com"));
+        assert!(driver_apps(&list).is_empty(), "AMD has no winget app");
+    }
+
+    #[test]
+    fn driver_apps_without_apps_change_nothing() {
+        let mut step = DriverApps::with_apps(Vec::new());
+        let preview = step.preview().unwrap();
+        assert!(preview.items.is_empty());
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let log = crate::job::JobLog::none();
+        let ctx = StepContext::new(0, &tx, &cancel, &log);
+        assert_eq!(step.run(&ctx).unwrap().summary, "No driver app needed");
+    }
+
+    #[test]
+    fn unknown_app_source_is_rejected() {
+        let text = r#"
+[windows_update]
+title = "x"
+url = "x"
+[[cpu]]
+manufacturer = "a"
+vendor = "a"
+title = "a"
+url = "https://example.com"
+app = "a"
+app_source = "web"
+"#;
+        assert!(DriverCatalog::parse(text).is_err());
     }
 
     #[test]
@@ -412,6 +594,19 @@ mod tests {
             ]
         );
         assert!(list[2].urgent, "Intel graphics has no driver yet");
+        let apps = driver_apps(&list);
+        let ids: Vec<(&str, &str)> = apps
+            .iter()
+            .map(|a| (a.id.as_str(), a.source.as_str()))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("XP8CLZL93F5Z4P", "msstore"),
+                ("Intel.IntelDriverAndSupportAssistant", "winget")
+            ],
+            "Intel graphics and chipset share one app"
+        );
         assert!(list[3].detail.contains("21AB"));
     }
 

@@ -25,6 +25,7 @@ pub mod registry;
 pub mod reset_guide;
 pub mod restore_point;
 pub mod saves;
+pub mod schedule;
 pub mod settings;
 pub mod system;
 pub mod tweaks;

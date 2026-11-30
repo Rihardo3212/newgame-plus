@@ -132,6 +132,63 @@ impl Profile {
         toml::from_str(text).map_err(|e| Error::parse("profile", e))
     }
 
+    /// Problems that make a profile not work as written: unknown presets,
+    /// settings or apps, and folder paths that only fit one PC. Empty when
+    /// the profile is fine. Unknown IDs are skipped when a profile runs, so
+    /// these are warnings, but community profiles must have none.
+    pub fn check(&self) -> Vec<String> {
+        use crate::tweaks::{self, Preset};
+        let mut problems = Vec::new();
+        if self.name.trim().is_empty() {
+            problems.push("name is empty".to_string());
+        }
+        if Preset::from_name(&self.optimize.preset).is_none() {
+            problems.push(format!(
+                "optimize.preset \"{}\" is not light, recommended or custom",
+                self.optimize.preset
+            ));
+        }
+        for id in &self.tweaks.enable {
+            if tweaks::find(id).is_none() {
+                problems.push(format!("tweaks.enable: unknown setting \"{id}\""));
+            }
+        }
+        let optimization = |id: &str| {
+            tweaks::find(id).is_some_and(|t| t.preset.is_some())
+                || crate::debloat::catalog().find(id).is_some()
+        };
+        for (list, ids) in [
+            ("optimize.add", &self.optimize.add),
+            ("optimize.remove", &self.optimize.remove),
+        ] {
+            for id in ids {
+                if !optimization(id) {
+                    problems.push(format!("{list}: unknown optimization or app \"{id}\""));
+                }
+            }
+        }
+        for (list, ids) in [
+            ("apps.extra", &self.apps.extra),
+            ("apps.skip", &self.apps.skip),
+        ] {
+            for id in ids {
+                if id.trim().is_empty() || id.contains(char::is_whitespace) {
+                    problems.push(format!("{list}: \"{id}\" is not a winget ID"));
+                }
+            }
+        }
+        for folder in &self.folders {
+            let path = folder.path.trim();
+            if !path.starts_with('%') || path.to_lowercase().contains(r"\users\") {
+                problems.push(format!(
+                    "folder \"{}\": {} only fits one PC; start it with %USERPROFILE% or another variable",
+                    folder.name, folder.path
+                ));
+            }
+        }
+        problems
+    }
+
     /// The built-in default profile.
     pub fn built_in_default() -> Profile {
         Profile::from_toml(DEFAULT_PROFILE).expect("built-in default profile is valid")
@@ -257,6 +314,27 @@ fn safe_file_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_finds_what_would_not_work() {
+        let mut p = Profile::built_in_default();
+        assert!(p.check().is_empty());
+        p.optimize.preset = "turbo".into();
+        p.tweaks.enable.push("no_such_setting".into());
+        p.optimize.add.push("Microsoft.WindowsStore".into());
+        p.apps.extra.push("Some App".into());
+        p.folders.push(FolderSpec {
+            name: "Games".into(),
+            path: r"C:\Users\someone\Games".into(),
+            exclude: Vec::new(),
+        });
+        let problems = p.check();
+        assert_eq!(problems.len(), 5, "{problems:#?}");
+        assert!(
+            problems[2].contains("Microsoft.WindowsStore"),
+            "the Store is never removable"
+        );
+    }
 
     #[test]
     fn built_in_profiles_parse() {

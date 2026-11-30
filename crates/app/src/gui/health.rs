@@ -11,6 +11,7 @@ use ngplus_core::health::{
 };
 use ngplus_core::job::{JobLog, Step};
 use ngplus_core::paths::format_bytes;
+use ngplus_core::schedule;
 use slint::{ComponentHandle, SharedString};
 
 use super::jobrun;
@@ -215,6 +216,44 @@ pub fn init(ui: &AppWindow) {
     });
 
     let weak = ui.as_weak();
+    state.on_weekly(move |on| {
+        let Some(ui) = weak.upgrade() else { return };
+        if on {
+            let exe = match std::env::current_exe() {
+                Ok(exe) => exe,
+                Err(e) => {
+                    ui.global::<HealthState>()
+                        .set_error(format!("Couldn't find ngplus.exe: {e}").into());
+                    return;
+                }
+            };
+            prepare(
+                &ui,
+                "Turn on the weekly check",
+                "Nothing has changed yet. You can turn it off here any time.",
+                "Weekly check is on",
+                Box::new(move || {
+                    Ok(vec![
+                        Box::new(schedule::ScheduleCheckStep::new(exe)) as Box<dyn Step>
+                    ])
+                }),
+            );
+        } else {
+            prepare(
+                &ui,
+                "Turn off the weekly check",
+                "Nothing has changed yet.",
+                "Weekly check is off",
+                Box::new(|| {
+                    Ok(vec![
+                        Box::new(schedule::UnscheduleCheckStep::new()) as Box<dyn Step>
+                    ])
+                }),
+            );
+        }
+    });
+
+    let weak = ui.as_weak();
     state.on_finished(move || {
         if let Some(ui) = weak.upgrade() {
             ui.global::<HealthState>().set_stage(0);
@@ -240,6 +279,7 @@ fn scan(ui: &AppWindow) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let report = health::report().map_err(|e| e.to_string());
+        let weekly = weekly_status();
         let cleanup: Vec<(CleanupTarget, CleanupSize, bool)> = health::data()
             .cleanup
             .iter()
@@ -252,6 +292,8 @@ fn scan(ui: &AppWindow) {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             let state = ui.global::<HealthState>();
             state.set_loading(false);
+            state.set_weekly_on(weekly.0);
+            state.set_weekly_status(weekly.1.into());
             with(|s| {
                 s.scanning = false;
                 s.cleanup = cleanup;
@@ -266,6 +308,27 @@ fn scan(ui: &AppWindow) {
             render(&ui);
         });
     });
+}
+
+/// (on, text) for the Weekly check card. Runs schtasks: worker thread only.
+fn weekly_status() -> (bool, String) {
+    if !schedule::is_enabled() {
+        return (
+            false,
+            "Off. Turn it on and NewGame+ checks every Sunday, opening only when something new shows up."
+                .into(),
+        );
+    }
+    let last = schedule::LastCheck::default_path()
+        .ok()
+        .map(|p| schedule::LastCheck::load(&p))
+        .and_then(|l| l.checked().map(|when| (when, l.issues)));
+    let text = match last {
+        Some((when, 0)) => format!("On · checked {}, nothing new", ago(when)),
+        Some((when, n)) => format!("On · checked {}, {}", ago(when), plural(n, "finding")),
+        None => "On · every Sunday at 12:00 (or at the next sign-in)".into(),
+    };
+    (true, text)
 }
 
 fn row(label: &str, detail: String, action: &str) -> HealthRow {

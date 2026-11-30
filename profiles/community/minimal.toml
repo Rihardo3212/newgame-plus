@@ -1,0 +1,28 @@
+# Community profile: change as little as possible.
+# Only the apps that were on the old PC, no extra settings, and the Light
+# preset (privacy settings only; no apps are removed).
+
+name = "Minimal"
+description = "Your apps, saves and Documents back, privacy settings only"
+
+[apps]
+use_winget_export = true
+extra = []
+skip = []
+
+[saves]
+enabled = true
+
+[[folders]]
+name = "Documents"
+path = '%USERPROFILE%\Documents'
+exclude = []
+
+[tweaks]
+enable = []
+
+[optimize]
+preset = "light"
+add = []
+remove = []
+keep_apps = []

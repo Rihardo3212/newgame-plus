@@ -1,0 +1,32 @@
+# Community profile: a PC for playing and streaming.
+# Checked with `ngplus profile check profiles/community/streaming.toml`.
+
+name = "Streaming"
+description = "OBS Studio, Discord and Steam, game saves and videos, Recommended optimizations"
+
+[apps]
+use_winget_export = true
+extra = ["OBSProject.OBSStudio", "Discord.Discord", "Valve.Steam"]
+skip = []
+
+[saves]
+enabled = true
+
+[[folders]]
+name = "Documents"
+path = '%USERPROFILE%\Documents'
+exclude = ['My Games\**\Cache', '**\shadercache']
+
+[[folders]]
+name = "Videos"
+path = '%USERPROFILE%\Videos'
+exclude = []
+
+[tweaks]
+enable = ["dark_mode", "show_file_extensions"]
+
+[optimize]
+preset = "recommended"
+add = []
+remove = []
+keep_apps = []

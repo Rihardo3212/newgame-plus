@@ -145,3 +145,45 @@ fn prepare_usb_buttons_call_back() {
     press(&ui, "Confirm the USB change");
     assert_eq!(*calls.borrow(), ["prepare", "confirm"]);
 }
+
+#[test]
+fn driver_app_install_needs_a_confirm() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = AppWindow::new().unwrap();
+    let drivers = ui.global::<DriversState>();
+    drivers.set_suggestions(
+        std::rc::Rc::new(slint::VecModel::from(vec![
+            DriverRow {
+                component: "Graphics".into(),
+                title: "NVIDIA app".into(),
+                app: "XP8CLZL93F5Z4P".into(),
+                ..Default::default()
+            },
+            DriverRow {
+                component: "Motherboard".into(),
+                title: "MSI support".into(),
+                ..Default::default()
+            },
+        ]))
+        .into(),
+    );
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let sink = calls.clone();
+    drivers.on_install(move |id| sink.borrow_mut().push(id.to_string()));
+    let sink = calls.clone();
+    drivers.on_confirm_install(move || sink.borrow_mut().push("confirm".into()));
+
+    ui.show().unwrap();
+    press(&ui, "Drivers");
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Install MSI support")
+            .next()
+            .is_none(),
+        "a page without an app has no Install button"
+    );
+    press(&ui, "Install NVIDIA app");
+    drivers.set_install_stage(2);
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+    press(&ui, "Confirm install");
+    assert_eq!(*calls.borrow(), ["XP8CLZL93F5Z4P", "confirm"]);
+}

@@ -1,9 +1,14 @@
 # Where to get drivers, by hardware maker (PLAN.md 5.6).
 #
-# NewGame+ only opens these pages; it never downloads drivers itself.
+# NewGame+ opens these pages and never downloads drivers itself. A maker's
+# own driver app can be installed with winget (`app`, `app_source`), with a
+# preview first; the app then installs the drivers.
 # Windows Update comes first: it installs most drivers on its own.
 #
 # Every URL was opened in a browser before it was added (2026-11-29).
+# App IDs were checked with `winget show --id <id> --source <source>`
+# (2026-11-30): NVIDIA Corp. in the Microsoft Store source, Intel in winget.
+# AMD Software: Adrenalin Edition is in neither, so AMD stays a link.
 
 # Model names some makers leave as placeholders; then the motherboard is used.
 placeholder_models = [
@@ -25,6 +30,8 @@ vendor = "NVIDIA"
 title = "NVIDIA app"
 url = "https://www.nvidia.com/en-us/software/nvidia-app/"
 detail = "Installs the latest GeForce driver and keeps it up to date."
+app = "XP8CLZL93F5Z4P"
+app_source = "msstore"
 
 [[gpu]]
 vendor_id = "1002"
@@ -39,6 +46,8 @@ vendor = "Intel"
 title = "Intel Driver & Support Assistant"
 url = "https://www.intel.com/content/www/us/en/support/detect.html"
 detail = "Finds the right Intel graphics driver for this PC."
+app = "Intel.IntelDriverAndSupportAssistant"
+app_source = "winget"
 
 # Processors, by the Manufacturer string Windows reports.
 [[cpu]]
@@ -54,6 +63,8 @@ vendor = "Intel"
 title = "Intel Driver & Support Assistant"
 url = "https://www.intel.com/content/www/us/en/support/detect.html"
 detail = "Checks Intel chipset, Wi-Fi and Bluetooth drivers."
+app = "Intel.IntelDriverAndSupportAssistant"
+app_source = "winget"
 
 # Motherboard and PC makers. `names` are matched against the start of the
 # maker Windows reports (case doesn't matter). Brand-name PCs and laptops are

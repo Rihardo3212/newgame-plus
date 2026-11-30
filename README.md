@@ -38,10 +38,10 @@ NewGame+ turns it into two steps:
 | 🎮 | **Game saves** | Save files for 10,000+ games, found and restored by [Ludusavi](https://github.com/mtkennerly/ludusavi) |
 | 🕹️ | **Game folders** | Games on other drives don't need downloading again: Epic installs are re-linked for you, and Steam and GOG get step-by-step instructions for each folder |
 | 📁 | **Folders** | Any folders you pick, with exclude patterns; paths work for any username |
-| ⚙️ | **Settings** | Dark mode, file extensions, taskbar alignment and more, re-applied after the reset |
+| ⚙️ | **Settings** | Dark mode, file extensions, taskbar alignment, mouse acceleration, the Sticky Keys pop-up and more, re-applied after the reset |
 | ⚡ | **Debloat & Optimize** | Light / Recommended / Custom presets: remove preinstalled apps, turn off ads, tips, Bing search, Copilot and Recall |
-| 🔧 | **Drivers** | Finds your graphics card, processor and motherboard and opens the right driver pages (after Windows Update) |
-| 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks, programs), turns it off with one click (always undoable) and clears temp files and shader caches |
+| 🔧 | **Drivers** | Finds your graphics card, processor and motherboard, installs the NVIDIA app or Intel Driver & Support Assistant with winget, and opens the right driver pages (after Windows Update) |
+| 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks, programs), turns it off with one click (always undoable), clears temp files and shader caches, and can check once a week by itself |
 | 🧭 | **Reset guide** | Walks you through reinstalling from an ISO, *Reset this PC* or a USB stick, with the right warnings |
 | 💾 | **Prepare USB** | Makes a Windows setup USB skip the Microsoft account and privacy screens and open NewGame+ at the first sign-in (you still pick the disk) |
 
@@ -82,7 +82,7 @@ download is checked against its SHA-256 checksum before the exe is replaced.
 | 7 | Icon, Settings & About, profile import/export, in-app updater | ✅ Done (v0.8.0) |
 | 8 | Prepare USB: setup without the Microsoft account, NewGame+ opens after | ✅ Done (v0.9.0) |
 | 9 | Game launchers: Steam library folders and Epic installs come back | ✅ Done (v0.10.0) |
-| 10 | Driver apps via winget, scheduled health checks, community profiles, more tweaks | Planned |
+| 10 | Driver apps via winget, scheduled health checks, community profiles, more tweaks | ✅ Done (v0.11.0) |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
 
@@ -117,12 +117,15 @@ ngplus undo --all --preview            # settings NewGame+ changed, back to befo
 ngplus optimize --preset recommended --preview   # Debloat & Optimize on its own
 ngplus optimize --undo-all             # optimizations back, removed apps reinstalled
 ngplus drivers                         # your hardware and the driver pages to open
+ngplus drivers --install --preview     # the NVIDIA app or Intel DSA, with winget
 ngplus health                          # what's new since the last snapshot (read-only)
 ngplus health --snapshot               # remember how the PC is now
 ngplus health --fix-all --preview      # turn off new startup apps, services and tasks
 ngplus health --clean all --preview    # temp files and shader caches
 ngplus health --undo-all               # put back what PC Health turned off
+ngplus health --weekly on              # check every Sunday (off: --weekly off)
 ngplus profile list                    # profiles; also: use <name>, import <file>, export <file>
+ngplus profile check my.toml           # before sharing it in profiles/community
 ngplus launchers --preview             # games on other drives and how they come back
 ngplus launchers --undo                # Epic forgets the games NewGame+ re-linked
 ngplus usb --preview                   # prepare a Windows setup USB (finds it by itself)

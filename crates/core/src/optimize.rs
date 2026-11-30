@@ -227,18 +227,26 @@ mod tests {
     }
 
     #[test]
-    fn built_in_profiles_only_name_known_things() {
-        for (name, text) in crate::profile::BUILT_IN {
-            let p = crate::profile::Profile::from_toml(text).unwrap();
-            assert!(
-                Preset::from_name(&p.optimize.preset).is_some(),
-                "{name}: preset"
-            );
-            for id in p.optimize.add.iter().chain(&p.optimize.remove) {
-                let known = tweaks::find(id).is_some_and(|t| t.preset.is_some())
-                    || crate::debloat::catalog().find(id).is_some();
-                assert!(known, "{name}: unknown optimization {id}");
+    fn built_in_and_community_profiles_pass_the_check() {
+        let mut all: Vec<(String, String)> = crate::profile::BUILT_IN
+            .iter()
+            .map(|(n, t)| (n.to_string(), t.to_string()))
+            .collect();
+        let community =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profiles/community");
+        for entry in std::fs::read_dir(&community).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "toml") {
+                all.push((
+                    path.display().to_string(),
+                    std::fs::read_to_string(&path).unwrap(),
+                ));
             }
+        }
+        assert!(all.len() >= 4, "built-in and community profiles found");
+        for (name, text) in all {
+            let p = crate::profile::Profile::from_toml(&text).unwrap();
+            assert_eq!(p.check(), Vec::<String>::new(), "{name}");
         }
     }
 

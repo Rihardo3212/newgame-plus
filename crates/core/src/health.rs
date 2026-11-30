@@ -443,7 +443,11 @@ pub fn drift(base: &Snapshot, now: &Snapshot) -> Drift {
         tasks: now
             .tasks
             .iter()
-            .filter(|t| t.enabled() && !tasks.contains(&t.path.to_lowercase()))
+            .filter(|t| {
+                t.enabled()
+                    && !tasks.contains(&t.path.to_lowercase())
+                    && !crate::schedule::is_our_task(&t.path)
+            })
             .cloned()
             .collect(),
         programs: now

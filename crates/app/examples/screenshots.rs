@@ -302,6 +302,11 @@ fn fill_demo(ui: &AppWindow) {
         detail: detail.into(),
         url: SharedString::new(),
         urgent,
+        app: match title {
+            "NVIDIA app" => "XP8CLZL93F5Z4P".into(),
+            "Intel Driver & Support Assistant" => "Intel.IntelDriverAndSupportAssistant".into(),
+            _ => SharedString::new(),
+        },
     };
     drivers.set_suggestions(m(vec![
         sug(
@@ -352,6 +357,8 @@ fn fill_demo(ui: &AppWindow) {
         rows: m(rows),
     };
     health.set_has_baseline(true);
+    health.set_weekly_on(true);
+    health.set_weekly_status("On · checked 2 days ago, 6 findings".into());
     health.set_title("6 new things since your snapshot".into());
     health.set_subtitle("Compared with the snapshot from 2026-11-06, 23 days ago".into());
     health.set_groups(m(vec![
@@ -416,9 +423,10 @@ fn fill_demo(ui: &AppWindow) {
 
     let settings = ui.global::<SettingsState>();
     settings.set_prereleases(true);
-    settings.set_update_status("v0.8.1 is available. Update from the banner on Home.".into());
-    settings.set_notes_title("What's new in v0.8.1".into());
-    settings.set_notes("Fixed: PC Health counted disabled tasks as new.".into());
+    settings
+        .set_update_status("A newer version is available. Update from the banner on Home.".into());
+    settings.set_notes_title("What's new".into());
+    settings.set_notes("Added: the weekly PC Health check.".into());
     let pr = |name: &str, place: &str, active: bool| ProfileRow {
         name: name.into(),
         place: place.into(),

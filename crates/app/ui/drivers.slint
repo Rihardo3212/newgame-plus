@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, IconPaths } from "icons.slint";
-import { BusyLine, Card, CardTitle, Footer, MutedText, Notice, PageHeader, SecondaryButton } from "components.slint";
+import { BusyLine, Card, CardTitle, Footer, MutedText, Notice, PageHeader, PrimaryButton, SecondaryButton } from "components.slint";
 
 export struct HwRow {
     label: string,
@@ -15,6 +15,8 @@ export struct DriverRow {
     detail: string,
     url: string,
     urgent: bool,
+    // winget ID of the maker's driver app, or "".
+    app: string,
 }
 
 export global DriversState {
@@ -22,8 +24,17 @@ export global DriversState {
     in-out property <string> error;
     in-out property <[HwRow]> hardware;
     in-out property <[DriverRow]> suggestions;
+    // Installing a driver app: 0 idle, 1 checking, 2 preview shown, 3 installing.
+    in-out property <int> install-stage;
+    in-out property <string> install-title;
+    in-out property <[string]> install-preview;
+    in-out property <string> install-message;
+    in-out property <bool> install-error;
     callback open(string);
     callback refresh();
+    callback install(string);
+    callback confirm-install();
+    callback cancel-install();
 }
 
 component SuggestionCard inherits Card {
@@ -67,6 +78,16 @@ component SuggestionCard inherits Card {
 
         VerticalLayout {
             alignment: center;
+            spacing: 8px;
+            if root.data.app != "": PrimaryButton {
+                text: @tr("Install");
+                accessible-label: @tr("Install {}", root.data.title);
+                enabled: DriversState.install-stage == 0;
+                clicked => {
+                    DriversState.install(root.data.app);
+                }
+            }
+
             SecondaryButton {
                 text: @tr("Open");
                 accessible-label: @tr("Open {}", root.data.title);
@@ -88,7 +109,7 @@ export component DriversScreen inherits VerticalLayout {
     PageHeader {
         eyebrow: @tr("DRIVERS");
         title: @tr("Get the right drivers");
-        subtitle: @tr("NewGame+ finds your hardware and opens the right download pages. It never installs drivers by itself.");
+        subtitle: @tr("NewGame+ finds your hardware and opens the right download pages. It can install the maker's driver app, which then installs the drivers.");
         stages: [];
         stage: 0;
     }
@@ -100,6 +121,56 @@ export component DriversScreen inherits VerticalLayout {
     if DriversState.error != "": Notice {
         kind: "error";
         title: DriversState.error;
+    }
+
+    if DriversState.install-stage == 1: BusyLine {
+        text: @tr("Checking what's installed…");
+    }
+
+    if DriversState.install-stage == 3: BusyLine {
+        text: @tr("Installing {}… this can take a few minutes.", DriversState.install-title);
+    }
+
+    if DriversState.install-stage == 0 && DriversState.install-message != "": Notice {
+        kind: DriversState.install-error ? "error" : "success";
+        title: DriversState.install-message;
+    }
+
+    if DriversState.install-stage == 2: Card {
+        outline: Theme.accent;
+        VerticalLayout {
+            padding: Theme.card-padding;
+            spacing: 8px;
+            CardTitle {
+                text: @tr("Install {}?", DriversState.install-title);
+            }
+
+            for line in DriversState.install-preview: Text {
+                text: line;
+                color: Theme.text;
+                font-size: Theme.font-size-small;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                SecondaryButton {
+                    text: @tr("Cancel");
+                    clicked => {
+                        DriversState.cancel-install();
+                    }
+                }
+
+                PrimaryButton {
+                    text: @tr("Install");
+                    accessible-label: @tr("Confirm install");
+                    clicked => {
+                        DriversState.confirm-install();
+                    }
+                }
+            }
+        }
     }
 
     HorizontalLayout {

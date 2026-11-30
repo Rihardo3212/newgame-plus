@@ -266,6 +266,7 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
         }
     }
     if opts.parts.contains(&Part::Drivers) {
+        steps.push(Box::new(crate::drivers::DriverApps::new()));
         steps.push(Box::new(crate::drivers::DriverSuggestions::new()));
     }
     if opts.parts.contains(&Part::Debloat) {

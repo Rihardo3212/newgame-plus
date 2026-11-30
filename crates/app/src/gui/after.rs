@@ -405,7 +405,7 @@ fn render(ui: &AppWindow) {
                     settings_card(&mut c, s, found);
                 }
                 if *part == Part::Drivers {
-                    c.note = "Links to the right driver pages for this PC, listed at the end. Nothing is installed.".into();
+                    c.note = "Installs the NVIDIA app or Intel Driver & Support Assistant when they fit this PC, and lists the right driver pages at the end.".into();
                 }
                 if *part == Part::Debloat {
                     debloat_card(&mut c, s, preset);

@@ -7,6 +7,29 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
+### Added
+- **Driver apps**: the Drivers screen has an **Install** button for the
+  NVIDIA app (Microsoft Store) and Intel Driver & Support Assistant
+  (winget), with a preview first; the app then installs the drivers. After
+  reset installs them too when they fit the PC. AMD Software: Adrenalin
+  Edition isn't in winget, so AMD stays a link. `ngplus drivers --install`.
+- **Weekly health check** (opt-in, PC Health → *Weekly check*, or
+  `ngplus health --weekly on|off`): a scheduled task for your user runs
+  every Sunday, or at the next chance if the PC was off. It only reads, and
+  opens NewGame+ on PC Health only when something new shows up, once per
+  finding. Turning it off removes the task. The task itself never shows up
+  as a new scheduled task.
+- **Community profiles** in `profiles/community` (Streaming, Minimal), with
+  rules for sharing one, and a **Community profiles** link in Settings.
+- `ngplus profile check <file>` finds unknown settings, apps and presets,
+  and folder paths that only fit one PC. Importing a profile mentions them.
+  Every built-in and community profile is checked by the tests.
+- Two settings: **No mouse acceleration** ("Enhance pointer precision" off)
+  and **No Sticky Keys pop-up from Shift**. Both take effect after signing
+  in again and can be undone exactly.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added
@@ -248,7 +271,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.0...v0.8.1

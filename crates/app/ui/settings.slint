@@ -213,6 +213,13 @@ export component SettingsScreen inherits VerticalLayout {
                                 SettingsState.export-profile();
                             }
                         }
+
+                        SecondaryButton {
+                            text: @tr("Community profiles");
+                            clicked => {
+                                SettingsState.open("https://github.com/Rihardo3212/newgame-plus/tree/main/profiles/community");
+                            }
+                        }
                     }
                 }
             }

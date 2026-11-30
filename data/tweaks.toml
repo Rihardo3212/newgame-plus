@@ -139,6 +139,58 @@ name = "ShowTaskViewButton"
 on = 0
 off = 1
 
+# --- Mouse and keyboard ----------------------------------------------------
+# These are the values SystemParametersInfo saves to the user profile.
+# Checked 2026-11-30 in Windows Sandbox (build 26100): SPI_SETMOUSE and
+# SPI_SETSTICKYKEYS with SPIF_UPDATEINIFILE changed exactly these values.
+# Windows reads them at sign-in.
+
+[[tweak]]
+id = "mouse_acceleration_off"
+name = "No mouse acceleration"
+description = "The pointer moves the same distance however fast you move the mouse (\"Enhance pointer precision\" off). Many players prefer it for aiming."
+category = "input"
+restart = "reboot"
+min_build = 10240
+verified = "SPI_SETMOUSE (https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfoa) takes two thresholds and the acceleration; acceleration 0 turns off the doubling described at https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-mouse_event. Saved as these REG_SZ values (defaults 1, 6, 10), checked on build 26100."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Control Panel\Mouse'
+name = "MouseSpeed"
+on = "0"
+off = "1"
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Control Panel\Mouse'
+name = "MouseThreshold1"
+on = "0"
+off = "6"
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Control Panel\Mouse'
+name = "MouseThreshold2"
+on = "0"
+off = "10"
+
+[[tweak]]
+id = "sticky_keys_shortcut_off"
+name = "No Sticky Keys pop-up from Shift"
+description = "Pressing Shift five times (easy to do in games) no longer asks to turn on Sticky Keys. Sticky Keys itself stays available in Settings > Accessibility."
+category = "input"
+restart = "reboot"
+min_build = 10240
+verified = "Clears SKF_HOTKEYACTIVE (0x4) from the STICKYKEYS flags (https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-stickykeys). SPI_SETSTICKYKEYS saves them as the REG_SZ Flags value: default 510, 506 without the shortcut, checked on build 26100."
+
+[[tweak.values]]
+hive = "HKCU"
+key = 'Control Panel\Accessibility\StickyKeys'
+name = "Flags"
+on = "506"
+off = "510"
+
 # --- Search ----------------------------------------------------------------
 
 [[tweak]]

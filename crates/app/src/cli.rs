@@ -104,7 +104,16 @@ pub enum Command {
         yes: bool,
     },
     /// Show this PC's hardware and the driver pages to open.
-    Drivers,
+    Drivers {
+        /// Install the maker's driver app (NVIDIA app, Intel Driver &
+        /// Support Assistant) with winget.
+        #[arg(long)]
+        install: bool,
+        #[arg(long)]
+        preview: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Game folders Steam, Epic and GOG know about (what a backup
     /// remembers). Read-only unless --undo is given.
     Launchers {
@@ -147,6 +156,14 @@ pub enum Command {
         /// Put back every change PC Health made.
         #[arg(long)]
         undo_all: bool,
+        /// Check PC Health every week (a scheduled task for this user):
+        /// on or off.
+        #[arg(long, value_parser = ["on", "off"])]
+        weekly: Option<String>,
+        /// Internal: the weekly check. Opens NewGame+ on PC Health when
+        /// something new shows up.
+        #[arg(long, hide = true)]
+        scheduled: bool,
         #[arg(long)]
         preview: bool,
         #[arg(long, short)]
@@ -184,6 +201,9 @@ pub enum ProfileAction {
     Import { file: PathBuf },
     /// Save the active profile to a file to share it.
     Export { file: PathBuf },
+    /// Check a profile file: unknown settings, apps or presets, and folder
+    /// paths that only fit one PC (for sharing in profiles/community).
+    Check { file: PathBuf },
 }
 
 fn parse_preset(name: &str) -> anyhow::Result<Preset> {
@@ -315,8 +335,24 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             }
             run_steps(steps, preview, yes, None, "optimize")
         }
-        Command::Drivers => {
+        Command::Drivers {
+            install,
+            preview,
+            yes,
+        } => {
             let hw = ngplus_core::hardware::detect()?;
+            if install {
+                let apps = ngplus_core::drivers::driver_apps(&ngplus_core::drivers::suggest(&hw));
+                if apps.is_empty() {
+                    println!(
+                        "No driver app for this hardware; open the pages from `ngplus drivers`."
+                    );
+                    return Ok(ExitCode::SUCCESS);
+                }
+                let steps: Vec<Box<dyn Step>> =
+                    vec![Box::new(ngplus_core::drivers::DriverApps::with_apps(apps))];
+                return run_steps(steps, preview, yes, None, "drivers");
+            }
             for gpu in &hw.gpus {
                 let note = if gpu.basic_driver {
                     " (no driver yet)"
@@ -337,6 +373,9 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
                 }
                 println!("  {}", s.detail);
                 println!("  {}", s.url);
+                if let Some(app) = &s.app {
+                    println!("  install with: ngplus drivers --install ({})", app.id);
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -345,10 +384,24 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             clean,
             fix_all,
             undo_all,
+            weekly,
+            scheduled,
             preview,
             yes,
         } => {
+            if scheduled {
+                return weekly_check();
+            }
             let mut steps: Vec<Box<dyn Step>> = Vec::new();
+            match weekly.as_deref() {
+                Some("on") => steps.push(Box::new(ngplus_core::schedule::ScheduleCheckStep::new(
+                    std::env::current_exe()?,
+                ))),
+                Some("off") => {
+                    steps.push(Box::new(ngplus_core::schedule::UnscheduleCheckStep::new()))
+                }
+                _ => {}
+            }
             if fix_all {
                 let fixes = health::report()?.drift.fixes();
                 if fixes.is_empty() {
@@ -523,6 +576,9 @@ fn run_profile(action: ProfileAction) -> anyhow::Result<ExitCode> {
             println!("Using {}.", entry.profile.name);
         }
         ProfileAction::Import { file } => {
+            for problem in profile::Profile::load(&file)?.check() {
+                println!("Note: {problem} (skipped when it runs)");
+            }
             let path = profile::import_profile(&file)?;
             println!(
                 "Imported to {}. Pick it with `ngplus profile use`.",
@@ -535,6 +591,23 @@ fn run_profile(action: ProfileAction) -> anyhow::Result<ExitCode> {
             }
             profile::export_profile(&active, &file)?;
             println!("Saved {} to {}.", active.name, file.display());
+        }
+        ProfileAction::Check { file } => {
+            let p = profile::Profile::load(&file)?;
+            let problems = p.check();
+            if problems.is_empty() {
+                println!("{} looks good.", p.name);
+            } else {
+                println!(
+                    "{}: {}",
+                    p.name,
+                    ngplus_core::backup_dir::plural(problems.len(), "problem")
+                );
+                for problem in problems {
+                    println!("  - {problem}");
+                }
+                return Ok(ExitCode::FAILURE);
+            }
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -614,6 +687,27 @@ fn usb_root(to: Option<String>) -> anyhow::Result<PathBuf> {
                 .join(", ")
         ),
     }
+}
+
+/// The scheduled weekly check: read-only. Opens the app on PC Health when
+/// something new shows up.
+fn weekly_check() -> anyhow::Result<ExitCode> {
+    use ngplus_core::schedule;
+    let report = health::report()?;
+    if !report.has_baseline() {
+        tracing::info!("weekly check: no snapshot yet");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let path = schedule::LastCheck::default_path()?;
+    let now = chrono::Local::now().to_rfc3339();
+    let open = schedule::record_check(&path, &report, &now)?;
+    tracing::info!(issues = report.issue_count(), open, "weekly check");
+    if open {
+        std::process::Command::new(std::env::current_exe()?)
+            .args(["--open", "health"])
+            .spawn()?;
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn run_steps(

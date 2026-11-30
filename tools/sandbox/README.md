@@ -149,6 +149,21 @@ here.
    (`AUTO_START`, `Ready`, and the Run value with its original text).
 5. **Cleanup**: the sizes match what's in `%TEMP%` (files older than a day)
    and the shader cache folders. After cleaning, the folders still exist.
+6. **Weekly check**: click **Turn on** (or `ngplus health --weekly on`).
+   `schtasks /Query /TN "NewGame+ weekly health check" /V /FO LIST` shows a
+   weekly task on Sundays, interactive only. Run it with
+   `schtasks /Run /TN "NewGame+ weekly health check"`: with nothing new it
+   only writes `%LOCALAPPDATA%\NewGamePlus\health-check.toml`; after adding
+   a Run entry it opens NewGame+ on PC Health, and running it again with the
+   same finding doesn't. **Turn off** removes the task.
+
+### Settings: mouse and keyboard
+
+A profile with `enable = ["mouse_acceleration_off", "sticky_keys_shortcut_off"]`
+and `restore --only settings` changes `HKCU\Control Panel\Mouse`
+(MouseSpeed, MouseThreshold1, MouseThreshold2 from 1/6/10 to 0/0/0) and
+`HKCU\Control Panel\Accessibility\StickyKeys` Flags (510 to 506).
+`ngplus undo --all` puts the old values back.
 
 ### Updater
 

@@ -122,11 +122,20 @@ pub fn init(ui: &AppWindow) {
             else {
                 return;
             };
+            let problems = profile::Profile::load(&file)
+                .map(|p| p.check())
+                .unwrap_or_default();
             let message = match profile::import_profile(&file) {
-                Ok(path) => format!(
-                    "Imported as {}. Click Use to switch to it.",
-                    path.file_name().unwrap_or_default().to_string_lossy()
-                ),
+                Ok(path) => {
+                    let mut text = format!(
+                        "Imported as {}. Click Use to switch to it.",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    );
+                    if !problems.is_empty() {
+                        text.push_str(&format!(" Skipped when it runs: {}.", problems.join("; ")));
+                    }
+                    text
+                }
                 Err(e) => format!("That file isn't a profile NewGame+ can read: {e}"),
             };
             let _ = weak.upgrade_in_event_loop(move |ui| fill_profiles(&ui, message));
