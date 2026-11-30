@@ -7,6 +7,23 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+### Added
+- **Game folders**: games installed on other drives don't need
+  downloading again after a reset. With *Game saves*, the backup remembers
+  Steam library folders (and the games in them), Epic Games installs and
+  GOG GALAXY games that are not on the Windows drive.
+- After reset re-links Epic games by itself: their install records are put
+  back, so Epic shows them as installed and only checks the files. It never
+  overwrites a record that is already there, and waits if the Epic Games
+  Launcher is running.
+- Steam, GOG GALAXY, the EA app, Ubisoft Connect and Battle.net get exact
+  steps in the *Do these yourself* list, with the folder to pick
+  (`data/launchers.toml`).
+- `ngplus launchers` shows what was found; `ngplus launchers --undo` makes
+  Epic forget the games NewGame+ re-linked (their files stay).
+
 ## [0.9.0] - 2026-11-30
 
 ### Added
@@ -231,7 +248,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.7.0...v0.8.0

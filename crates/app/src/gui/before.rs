@@ -10,6 +10,7 @@ use ngplus_core::apps::AppsBackup;
 use ngplus_core::backup_dir::{BackupDir, ago, check_location, plural};
 use ngplus_core::folders::{self, FoldersBackup};
 use ngplus_core::job::{JobLog, Preview, Step};
+use ngplus_core::launchers::LaunchersBackup;
 use ngplus_core::paths::{contract_env, format_bytes};
 use ngplus_core::plan::{FinishBackup, Part};
 use ngplus_core::profile::{FolderSpec, Profile};
@@ -63,6 +64,10 @@ struct Before {
     saves_step: Slot<SavesBackup>,
     saves_preview: PreviewResult,
     saves_info: Option<SavesInfo>,
+    launchers_step: Slot<LaunchersBackup>,
+    launchers_preview: PreviewResult,
+    /// Installed games on other drives (Steam, Epic, GOG).
+    launcher_games: usize,
     settings_step: Slot<SettingsBackup>,
     settings_preview: PreviewResult,
     settings_names: Vec<String>,
@@ -99,6 +104,9 @@ thread_local! {
         saves_step: Arc::new(Mutex::new(None)),
         saves_preview: None,
         saves_info: None,
+        launchers_step: Arc::new(Mutex::new(None)),
+        launchers_preview: None,
+        launcher_games: 0,
         settings_step: Arc::new(Mutex::new(None)),
         settings_preview: None,
         settings_names: Vec::new(),
@@ -365,17 +373,19 @@ fn scan(ui: &AppWindow) {
         s.apps_preview = None;
         s.saves_preview = None;
         s.saves_info = None;
+        s.launchers_preview = None;
         s.settings_preview = None;
         let saves = s.profile.saves.enabled && Part::Saves.available();
-        s.scanning = if saves { 3 } else { 2 };
+        s.scanning = if saves { 4 } else { 3 };
         Some((
             s.profile.apps.skip.clone(),
             s.apps_step.clone(),
             saves.then(|| s.saves_step.clone()),
             s.settings_step.clone(),
+            s.launchers_step.clone(),
         ))
     });
-    let Some((skip, apps_slot, saves_slot, settings_slot)) = start else {
+    let Some((skip, apps_slot, saves_slot, settings_slot, launchers_slot)) = start else {
         scan_folder_sizes(ui);
         return;
     };
@@ -413,6 +423,41 @@ fn scan(ui: &AppWindow) {
             });
         });
     }
+
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut step = LaunchersBackup::new(BackupDir::new("."));
+        let preview = step.preview().map_err(|e| e.to_string());
+        let found = step.found();
+        let games = found
+            .steam
+            .iter()
+            .filter(|l| !ngplus_core::paths::is_on_windows_drive(std::path::Path::new(&l.path)))
+            .map(|l| l.games.len())
+            .sum::<usize>()
+            + found
+                .epic
+                .iter()
+                .filter(|g| {
+                    !ngplus_core::paths::is_on_windows_drive(std::path::Path::new(
+                        &g.install_location,
+                    ))
+                })
+                .count()
+            + found
+                .gog
+                .iter()
+                .filter(|g| !ngplus_core::paths::is_on_windows_drive(std::path::Path::new(&g.path)))
+                .count();
+        put(&launchers_slot, step);
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            with(|s| {
+                s.launchers_preview = Some(preview);
+                s.launcher_games = games;
+            });
+            scan_done(&ui);
+        });
+    });
 
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -559,6 +604,21 @@ fn added_folder(ui: &AppWindow, path: PathBuf) {
 }
 
 fn saves_card(c: &mut crate::CategoryCard, s: &Before) {
+    saves_only_card(c, s);
+    if s.launcher_games > 0 {
+        let text = format!(
+            "{} on other drives remembered, so they aren't downloaded again",
+            plural(s.launcher_games, "installed game")
+        );
+        c.note = if c.note.is_empty() {
+            text.into()
+        } else {
+            format!("{} · {text}", c.note).into()
+        };
+    }
+}
+
+fn saves_only_card(c: &mut crate::CategoryCard, s: &Before) {
     if !s.profile.saves.enabled {
         c.note = "Turned off in your profile.".into();
         c.checked = false;
@@ -819,6 +879,11 @@ fn show_preview(ui: &AppWindow) {
         add(Part::Saves, "Game saves", &s.saves_preview);
         add(Part::Folders, "Folders", &s.folders_preview);
         add(Part::Settings, "Settings", &s.settings_preview);
+        if parts.contains(&Part::Saves)
+            && let Some(p) = &s.launchers_preview
+        {
+            out.push(section("Game folders", p));
+        }
         let mut finish = FinishBackup::new(backup, s.profile.clone());
         out.push(section(
             "NewGame+ itself",
@@ -846,6 +911,12 @@ fn run(ui: &AppWindow) {
         }
         if wanted(Part::Saves) {
             let mut step = take(&s.saves_step)?;
+            step.set_backup(backup.clone());
+            steps.push(Box::new(step));
+        }
+        if parts.contains(&Part::Saves)
+            && let Some(mut step) = take(&s.launchers_step)
+        {
             step.set_backup(backup.clone());
             steps.push(Box::new(step));
         }
@@ -904,6 +975,9 @@ mod tests {
             saves_step: Arc::new(Mutex::new(None)),
             saves_preview: None,
             saves_info: None,
+            launchers_step: Arc::new(Mutex::new(None)),
+            launchers_preview: None,
+            launcher_games: 0,
             settings_step: Arc::new(Mutex::new(None)),
             settings_preview: None,
             settings_names: Vec::new(),

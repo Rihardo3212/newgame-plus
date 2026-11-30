@@ -105,6 +105,17 @@ pub enum Command {
     },
     /// Show this PC's hardware and the driver pages to open.
     Drivers,
+    /// Game folders Steam, Epic and GOG know about (what a backup
+    /// remembers). Read-only unless --undo is given.
+    Launchers {
+        /// Make Epic forget the games After reset re-linked (files stay).
+        #[arg(long)]
+        undo: bool,
+        #[arg(long)]
+        preview: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Prepare a Windows setup USB: skip the Microsoft account and privacy
     /// screens and open NewGame+ at the first sign-in.
     Usb {
@@ -384,6 +395,22 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             reinstall,
             yes,
         } => run_update(check, reinstall, yes),
+        Command::Launchers { undo, preview, yes } => {
+            if undo {
+                let step = ngplus_core::launchers::LaunchersUndo::new()?;
+                return run_steps(vec![Box::new(step)], preview, yes, None, "launchers");
+            }
+            // A preview only reads; the backup folder is never written.
+            let mut step = ngplus_core::launchers::LaunchersBackup::new(BackupDir::new(
+                std::env::temp_dir().join("ngplus-launchers-preview"),
+            ));
+            let p = step.preview()?;
+            println!("{}", p.summary);
+            for item in p.items {
+                println!("  {}  {}", item.label, item.detail);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Usb {
             to,
             remove,

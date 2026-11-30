@@ -36,6 +36,7 @@ NewGame+ turns it into two steps:
 |---|---|---|
 | 📦 | **Apps** | Everything [winget](https://learn.microsoft.com/windows/package-manager/) can reinstall, plus a list of apps you need to install by hand |
 | 🎮 | **Game saves** | Save files for 10,000+ games, found and restored by [Ludusavi](https://github.com/mtkennerly/ludusavi) |
+| 🕹️ | **Game folders** | Games on other drives don't need downloading again: Epic installs are re-linked for you, and Steam and GOG get step-by-step instructions for each folder |
 | 📁 | **Folders** | Any folders you pick, with exclude patterns; paths work for any username |
 | ⚙️ | **Settings** | Dark mode, file extensions, taskbar alignment and more, re-applied after the reset |
 | ⚡ | **Debloat & Optimize** | Light / Recommended / Custom presets: remove preinstalled apps, turn off ads, tips, Bing search, Copilot and Recall |
@@ -80,7 +81,7 @@ download is checked against its SHA-256 checksum before the exe is replaced.
 | 6 | PC Health snapshots and cleanup | ✅ Done (v0.7.0) |
 | 7 | Icon, Settings & About, profile import/export, in-app updater | ✅ Done (v0.8.0) |
 | 8 | Prepare USB: setup without the Microsoft account, NewGame+ opens after | ✅ Done (v0.9.0) |
-| 9 | Game launchers: Steam library folders and Epic installs come back | Planned |
+| 9 | Game launchers: Steam library folders and Epic installs come back | ✅ Done (v0.10.0) |
 | 10 | Driver apps via winget, scheduled health checks, community profiles, more tweaks | Planned |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
@@ -122,6 +123,8 @@ ngplus health --fix-all --preview      # turn off new startup apps, services and
 ngplus health --clean all --preview    # temp files and shader caches
 ngplus health --undo-all               # put back what PC Health turned off
 ngplus profile list                    # profiles; also: use <name>, import <file>, export <file>
+ngplus launchers --preview             # games on other drives and how they come back
+ngplus launchers --undo                # Epic forgets the games NewGame+ re-linked
 ngplus usb --preview                   # prepare a Windows setup USB (finds it by itself)
 ngplus usb --remove                    # make it a normal setup USB again
 ngplus update --check                  # is there a newer version?

@@ -368,7 +368,11 @@ fn render(ui: &AppWindow) {
             if *part == Part::Saves
                 && let Some(found) = s.selected.and_then(|i| s.backups.get(i))
             {
-                if SavesRestore::has_saves(&found.dir) {
+                let saves = SavesRestore::has_saves(&found.dir);
+                let libraries = ngplus_core::launchers::read_saved(&found.dir)
+                    .ok()
+                    .filter(|l| !l.is_empty());
+                if saves {
                     let games = found.manifest.games.unwrap_or(0);
                     c.count = plural(games, "game").into();
                     c.note = format!(
@@ -376,7 +380,19 @@ fn render(ui: &AppWindow) {
                         format_bytes(found.manifest.saves_bytes.unwrap_or(0))
                     )
                     .into();
-                } else {
+                }
+                if let Some(l) = &libraries {
+                    let text = format!(
+                        "{} installed on other drives: Epic re-linked, steps for Steam and GOG",
+                        plural(l.game_count(), "game")
+                    );
+                    c.note = if saves {
+                        format!("{} · {text}", c.note).into()
+                    } else {
+                        text.into()
+                    };
+                }
+                if !saves && libraries.is_none() {
                     c.error = "This backup has no game saves.".into();
                     c.checked = false;
                 }
@@ -508,7 +524,11 @@ fn options(s: &After, preset: Preset) -> Option<RestoreOptions> {
         .filter(|(i, (part, _))| part.available() && s.checked[*i])
         .map(|(_, (part, _))| *part)
         .filter(|p| *p != Part::Apps || matches!(s.saved, Some(Ok(_))))
-        .filter(|p| *p != Part::Saves || SavesRestore::has_saves(&found.dir))
+        .filter(|p| {
+            *p != Part::Saves
+                || SavesRestore::has_saves(&found.dir)
+                || ngplus_core::launchers::has_data(&found.dir)
+        })
         .filter(|p| *p != Part::Folders || s.folder_checked.iter().any(|c| *c))
         .collect();
     let skip_apps = match &s.saved {

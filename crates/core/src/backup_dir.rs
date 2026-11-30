@@ -47,6 +47,9 @@ impl BackupDir {
     pub fn saves_dir(&self) -> PathBuf {
         self.root.join("saves")
     }
+    pub fn launchers_dir(&self) -> PathBuf {
+        self.root.join("launchers")
+    }
     pub fn folders_dir(&self) -> PathBuf {
         self.root.join("folders")
     }

@@ -51,6 +51,26 @@ The command line works too:
 B:\NewGamePlus\ngplus.exe restore --from B:\NewGamePlus --preview
 ```
 
+### Game folders
+
+Games on other drives are remembered together with the game saves. The
+sandbox has no launchers, but fake ones are enough:
+
+1. Before step 2, copy `tools\sandbox\Fake-Launchers.ps1` to the backup
+   folder and run it in an admin PowerShell in the sandbox
+   (`B:\Fake-Launchers.ps1`). It makes a Steam library and an Epic install
+   on B:, so they survive the reset.
+2. Back up with `ngplus backup --to B: --only saves`. The preview lists
+   `B:\SteamLibrary` and *Example Epic Game*.
+3. Close the sandbox, start it again and restore with `--only saves`. Epic's
+   `.item` file and `LauncherInstalled.dat` entry are back in
+   `C:\ProgramData\Epic`, and *Do these yourself* says to add
+   `B:\SteamLibrary` in Steam.
+4. `ngplus launchers --undo` removes only what NewGame+ added.
+
+Game saves need Ludusavi from winget. If winget didn't install, use a
+profile with `[saves] enabled = false`: only the game folders step runs.
+
 ### Folders and settings
 
 1. Before step 2, put a few files in `Documents`, and change some settings:

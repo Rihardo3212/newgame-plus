@@ -161,6 +161,11 @@ pub fn backup_steps(opts: &BackupOptions) -> Vec<Box<dyn Step>> {
             opts.backup.clone(),
         )));
     }
+    if opts.parts.contains(&Part::Saves) {
+        steps.push(Box::new(crate::launchers::LaunchersBackup::new(
+            opts.backup.clone(),
+        )));
+    }
     if opts.parts.contains(&Part::Folders) && !opts.profile.folders.is_empty() {
         steps.push(Box::new(crate::folders::FoldersBackup::new(
             opts.backup.clone(),
@@ -226,6 +231,11 @@ pub fn restore_steps(opts: &RestoreOptions) -> Result<Vec<Box<dyn Step>>> {
         steps.push(Box::new(crate::saves::SavesRestore::new(
             opts.backup.clone(),
         )));
+    }
+    if opts.parts.contains(&Part::Saves) && crate::launchers::has_data(&opts.backup) {
+        steps.push(Box::new(crate::launchers::LaunchersRestore::new(
+            opts.backup.clone(),
+        )?));
     }
     if opts.parts.contains(&Part::Folders)
         && let Ok(saved) = crate::folders::read_saved(&opts.backup)

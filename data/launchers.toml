@@ -1,0 +1,47 @@
+# Game launchers. After a reset, games on other drives are still there, but
+# the launchers don't know about them. NewGame+ remembers where they are and
+# shows each launcher's own way to find them again, so nothing has to be
+# downloaded twice. Epic games are re-linked automatically (see launchers.rs).
+#
+# `winget`: the launcher's winget ID (checked with `winget show --id <id> -e`).
+# `steps`: what to do after the reset; {path} is a folder that was found.
+# `per_folder`: show the steps once per remembered folder.
+
+[[launcher]]
+id = "steam"
+name = "Steam"
+winget = "Valve.Steam"
+per_folder = true
+steps = "In Steam: Settings → Storage → open the drive menu → Add Drive → pick {path}. Steam finds the games that are already there."
+
+[[launcher]]
+id = "epic"
+name = "Epic Games Launcher"
+winget = "EpicGames.EpicGamesLauncher"
+per_folder = true
+steps = "In the Epic Games Launcher: Library → the game → Install, and choose the folder that holds {path}. Epic checks the files instead of downloading them again."
+
+[[launcher]]
+id = "gog"
+name = "GOG GALAXY"
+winget = "GOG.Galaxy"
+per_folder = true
+steps = "In GOG GALAXY: Add games & friends (+) → Scan and import folders → pick {path}."
+
+[[launcher]]
+id = "ea"
+name = "EA app"
+winget = "ElectronicArts.EADesktop"
+steps = "In the EA app, open each game and choose Locate game, then pick the game's folder on your other drive."
+
+[[launcher]]
+id = "ubisoft"
+name = "Ubisoft Connect"
+winget = "Ubisoft.Connect"
+steps = "In Ubisoft Connect: Games → the game → Locate installed game, then pick its folder."
+
+[[launcher]]
+id = "battlenet"
+name = "Battle.net"
+winget = "Blizzard.BattleNet"
+steps = "In Battle.net, select the game and click Locate the game under the Install button, then pick its folder."
