@@ -73,8 +73,29 @@ fn not_found_or(program: &str, e: std::io::Error) -> Error {
 /// stderr, split on `\n` and `\r` so progress spinners show up as lines).
 /// The program is killed if `cancel` becomes true.
 pub fn run_streaming(
+    cmd: Command,
+    cancel: &AtomicBool,
+    on_line: impl FnMut(&str),
+) -> Result<Output> {
+    stream(cmd, cancel, None, on_line)
+}
+
+/// [`run_streaming`], but stops the program when its output shows no
+/// progress for `idle`: no new line with a letter or digit in it (spinner
+/// frames don't count, a changing percentage does).
+pub fn run_streaming_idle(
+    cmd: Command,
+    cancel: &AtomicBool,
+    idle: Duration,
+    on_line: impl FnMut(&str),
+) -> Result<Output> {
+    stream(cmd, cancel, Some(idle), on_line)
+}
+
+fn stream(
     mut cmd: Command,
     cancel: &AtomicBool,
+    idle: Option<Duration>,
     mut on_line: impl FnMut(&str),
 ) -> Result<Output> {
     let program = program_name(&cmd);
@@ -145,6 +166,16 @@ pub fn run_streaming(
     };
 
     let mut killed = false;
+    let mut stalled = false;
+    let last_change = std::cell::Cell::new(std::time::Instant::now());
+    let mut last_line = String::new();
+    let mut watch = |line: &str| {
+        if line.chars().any(|c| c.is_alphanumeric()) && line != last_line {
+            last_line = line.to_string();
+            last_change.set(std::time::Instant::now());
+        }
+        on_line(line);
+    };
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok((is_err, chunk)) => {
@@ -154,21 +185,35 @@ pub fn run_streaming(
                     stdout.extend_from_slice(&chunk);
                 }
                 pending.extend_from_slice(&chunk);
-                flush_lines(&mut pending, &mut on_line, false);
+                flush_lines(&mut pending, &mut watch, false);
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
-        if cancel.load(Ordering::Relaxed) && !killed {
+        if killed {
+            continue;
+        }
+        if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             killed = true;
+        } else if idle.is_some_and(|limit| last_change.get().elapsed() >= limit) {
+            let _ = child.kill();
+            killed = true;
+            stalled = true;
         }
     }
-    flush_lines(&mut pending, &mut on_line, true);
+    flush_lines(&mut pending, &mut watch, true);
     for r in readers {
         let _ = r.join();
     }
     let status = child.wait().map_err(|e| not_found_or(&program, e))?;
+    if stalled {
+        let minutes = idle.map(|d| d.as_secs().div_ceil(60)).unwrap_or_default();
+        return Err(Error::Command {
+            program,
+            message: format!("showed no progress for {minutes} min, so it was stopped"),
+        });
+    }
     if killed {
         return Err(Error::Cancelled);
     }
@@ -279,6 +324,26 @@ mod tests {
             run_streaming(cmd, &AtomicBool::new(false), |l| lines.push(l.to_string())).unwrap();
         assert!(out.success());
         assert_eq!(lines, ["one", "two"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn streaming_stops_a_program_without_progress() {
+        let mut cmd = command("cmd.exe");
+        cmd.args([
+            "/C",
+            "echo start&& ping -n 4 127.0.0.1 >nul 2>nul&& echo end",
+        ]);
+        let mut lines = Vec::new();
+        let err = run_streaming_idle(
+            cmd,
+            &AtomicBool::new(false),
+            Duration::from_millis(500),
+            |l| lines.push(l.to_string()),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("no progress"), "{err}");
+        assert_eq!(lines, ["start"]);
     }
 
     #[test]

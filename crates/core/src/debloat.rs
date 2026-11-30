@@ -218,11 +218,20 @@ impl Appx for WinAppx {
             "--disable-interactivity",
         ]);
         let mut last = String::new();
-        let out = process::run_streaming(cmd, cancel, |line| {
+        // The Store's install queue can get stuck (seen on a fresh install:
+        // winget waited on it for over 15 minutes with nothing downloading).
+        // A changing download percentage counts as progress.
+        let out = process::run_streaming_idle(cmd, cancel, STORE_IDLE_LIMIT, |line| {
             if line.chars().any(|c| c.is_alphabetic()) && !line.contains('█') && !line.contains('▒')
             {
                 last = line.to_string();
             }
+        })
+        .map_err(|e| match e {
+            Error::Command { message, .. } if message.contains("no progress") => Error::msg(format!(
+                "the Microsoft Store didn't finish it ({message}). It stays on the list; undo again later."
+            )),
+            e => e,
         })?;
         match out.code {
             Some(0) => Ok(()),
@@ -545,6 +554,9 @@ impl Step for RemoveApps {
 
 // ---------------------------------------------------------------------------
 // Reinstall (undo) step
+
+/// How long a Store reinstall may show no progress before it is stopped.
+const STORE_IDLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(20 * 60);
 
 /// Right after Windows is installed, App Installer (winget) can take a while
 /// to show up; until then nothing can be reinstalled.

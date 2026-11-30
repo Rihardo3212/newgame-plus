@@ -18,6 +18,9 @@ Versions below 1.0 are pre-releases for testing.
 - **Undo** of removed apps right after a fresh install: when winget isn't
   there yet, the preview says so and nothing is taken off the list, so a
   later undo can still put the apps back.
+- **Undo** no longer waits forever when the Microsoft Store's install queue
+  gets stuck: a reinstall that shows no progress for 20 minutes is stopped,
+  and the app stays on the list for the next undo.
 - **Drivers**: a virtual machine was shown as a Microsoft Surface and got
   the Surface driver page. Virtual machines (Hyper-V, VMware, VirtualBox,
   KVM, QEMU) now get no PC or motherboard page.
