@@ -17,6 +17,7 @@ use ngplus_core::optimize::OptimizeChoice;
 use ngplus_core::plan::{self, Part};
 use ngplus_core::settings::Settings;
 use ngplus_core::tweaks::{self, Preset};
+use ngplus_core::usb;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -104,6 +105,20 @@ pub enum Command {
     },
     /// Show this PC's hardware and the driver pages to open.
     Drivers,
+    /// Prepare a Windows setup USB: skip the Microsoft account and privacy
+    /// screens and open NewGame+ at the first sign-in.
+    Usb {
+        /// The setup USB, e.g. E:. Found automatically if there is only one.
+        #[arg(long)]
+        to: Option<String>,
+        /// Take NewGame+'s files off the USB again.
+        #[arg(long)]
+        remove: bool,
+        #[arg(long)]
+        preview: bool,
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// PC Health: what's new since the last snapshot. Read-only unless an
     /// option below is given.
     Health {
@@ -369,6 +384,21 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             reinstall,
             yes,
         } => run_update(check, reinstall, yes),
+        Command::Usb {
+            to,
+            remove,
+            preview,
+            yes,
+        } => {
+            let root = usb_root(to)?;
+            let step: Box<dyn Step> = if remove {
+                Box::new(usb::UnprepareUsbStep::new(root))
+            } else {
+                let exe = std::env::current_exe().context("finding ngplus.exe")?;
+                Box::new(usb::PrepareUsbStep::new(root, exe))
+            };
+            run_steps(vec![step], preview, yes, None, "usb")
+        }
         Command::Profile { action } => run_profile(action.unwrap_or(ProfileAction::List)),
         Command::RunElevated { job } => {
             ngplus_core::elevate::execute_job_file(&job)?;
@@ -527,6 +557,35 @@ fn print_health(r: &health::HealthReport) {
 {} change(s) by PC Health can be undone (--undo-all).",
             r.changes.len()
         );
+    }
+}
+
+/// The setup USB to use: the one given, or the only one plugged in.
+fn usb_root(to: Option<String>) -> anyhow::Result<PathBuf> {
+    if let Some(to) = to {
+        let letter = to.trim_end_matches(['\\', '/']).to_ascii_uppercase();
+        if letter.len() == 2 && letter.ends_with(':') {
+            return Ok(PathBuf::from(format!("{letter}\\")));
+        }
+        return Ok(PathBuf::from(to));
+    }
+    let drives = ngplus_core::system::list_drives()?;
+    let found = usb::find_install_usbs(&drives);
+    match found.as_slice() {
+        [one] => {
+            println!("Using the setup USB {}", one.describe());
+            Ok(one.root())
+        }
+        [] => bail!(
+            "No Windows setup USB found. Make one with Microsoft's Media Creation Tool, or pass --to E:"
+        ),
+        many => bail!(
+            "More than one setup USB: {}. Pick one with --to",
+            many.iter()
+                .map(|u| u.letter.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 

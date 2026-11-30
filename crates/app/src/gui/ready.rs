@@ -5,12 +5,15 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 
 use ngplus_core::backup_dir::BackupDir;
+use ngplus_core::job::{ItemKind, JobLog, Step, StepContext};
 use ngplus_core::paths::format_bytes;
 use ngplus_core::reset_guide::{self, IsoFile, MountedIso};
 use ngplus_core::system::DriveKind;
+use ngplus_core::usb::{self, InstallUsb, PrepareUsbStep, UnprepareUsbStep};
 use slint::{ComponentHandle, SharedString};
 
 use super::open_url;
+use super::util::strings;
 use crate::{AppWindow, ReadyState};
 
 #[derive(Default)]
@@ -18,6 +21,9 @@ struct Ready {
     backup: Option<BackupDir>,
     iso: Option<PathBuf>,
     mounted: Option<MountedIso>,
+    usb: Option<InstallUsb>,
+    /// The previewed USB step, waiting for Confirm.
+    usb_step: Option<Box<dyn Step + Send>>,
 }
 
 thread_local! {
@@ -66,6 +72,162 @@ pub fn init(ui: &AppWindow) {
             mount_or_start(&ui);
         }
     });
+
+    let weak = ui.as_weak();
+    state.on_usb_rescan(move || {
+        if let Some(ui) = weak.upgrade() {
+            find_usb(&ui);
+        }
+    });
+    let weak = ui.as_weak();
+    state.on_usb_prepare(move || {
+        if let Some(ui) = weak.upgrade() {
+            usb_preview(&ui, false);
+        }
+    });
+    let weak = ui.as_weak();
+    state.on_usb_remove(move || {
+        if let Some(ui) = weak.upgrade() {
+            usb_preview(&ui, true);
+        }
+    });
+    let weak = ui.as_weak();
+    state.on_usb_cancel(move || {
+        if let Some(ui) = weak.upgrade() {
+            with(|s| s.usb_step = None);
+            let state = ui.global::<ReadyState>();
+            state.set_usb_stage(0);
+            state.set_usb_preview(strings(Vec::<String>::new()));
+        }
+    });
+    let weak = ui.as_weak();
+    state.on_usb_confirm(move || {
+        if let Some(ui) = weak.upgrade() {
+            usb_run(&ui);
+        }
+    });
+}
+
+/// Looks for a Windows setup USB in the background.
+fn find_usb(ui: &AppWindow) {
+    let state = ui.global::<ReadyState>();
+    state.set_usb_searching(true);
+    state.set_usb_message(SharedString::new());
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let drives = ngplus_core::system::list_drives().unwrap_or_default();
+        let found = usb::find_install_usbs(&drives).into_iter().next();
+        tracing::info!(found = ?found.as_ref().map(|u| &u.letter), "setup USB search");
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let state = ui.global::<ReadyState>();
+            state.set_usb_searching(false);
+            set_usb(&ui, found);
+        });
+    });
+}
+
+fn set_usb(ui: &AppWindow, found: Option<InstallUsb>) {
+    let state = ui.global::<ReadyState>();
+    state.set_usb_drive(
+        found
+            .as_ref()
+            .map(|u| u.describe())
+            .unwrap_or_default()
+            .into(),
+    );
+    state.set_usb_prepared(found.as_ref().is_some_and(|u| u.state.prepared));
+    with(|s| s.usb = found);
+}
+
+/// Builds the step and shows its preview in the card; nothing changes yet.
+fn usb_preview(ui: &AppWindow, remove: bool) {
+    let Some(stick) = with(|s| s.usb.clone()) else {
+        return;
+    };
+    let state = ui.global::<ReadyState>();
+    state.set_usb_removing(remove);
+    state.set_usb_error(false);
+    state.set_usb_message(SharedString::new());
+    let mut step: Box<dyn Step + Send> = if remove {
+        Box::new(UnprepareUsbStep::new(stick.root()))
+    } else {
+        match std::env::current_exe() {
+            Ok(exe) => Box::new(PrepareUsbStep::new(stick.root(), exe)),
+            Err(e) => {
+                state.set_usb_error(true);
+                state.set_usb_message(e.to_string().into());
+                return;
+            }
+        }
+    };
+    match step.preview() {
+        Ok(preview) => {
+            let lines: Vec<String> = std::iter::once(format!("{}:", preview.summary))
+                .chain(preview.items.iter().map(|i| {
+                    let mark = match i.kind {
+                        ItemKind::Add => "+",
+                        ItemKind::Change => "~",
+                        ItemKind::Remove => "−",
+                        ItemKind::Warning | ItemKind::Manual => "!",
+                        ItemKind::Info => "·",
+                    };
+                    format!("{mark} {} — {}", i.label, i.detail)
+                }))
+                .collect();
+            state.set_usb_preview(strings(lines));
+            state.set_usb_stage(1);
+            with(|s| s.usb_step = Some(step));
+        }
+        Err(e) => {
+            state.set_usb_error(true);
+            state.set_usb_message(e.to_string().into());
+        }
+    }
+}
+
+fn usb_run(ui: &AppWindow) {
+    let Some(mut step) = with(|s| s.usb_step.take()) else {
+        return;
+    };
+    let state = ui.global::<ReadyState>();
+    state.set_usb_stage(2);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let log = JobLog::none();
+        if let Ok(dir) = ngplus_core::paths::log_dir() {
+            let _ = log.add_file(&dir.join("usb.log"));
+        }
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let ctx = StepContext::new(0, &tx, &cancel, &log);
+        let result = step.run(&ctx);
+        if let Err(e) = &result {
+            tracing::warn!(%e, "USB");
+        }
+        let drives = ngplus_core::system::list_drives().unwrap_or_default();
+        let found = usb::find_install_usbs(&drives).into_iter().next();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let state = ui.global::<ReadyState>();
+            state.set_usb_stage(0);
+            state.set_usb_preview(strings(Vec::<String>::new()));
+            match result {
+                Ok(report) => {
+                    state.set_usb_error(false);
+                    let mut text = report.summary;
+                    for w in report.warnings {
+                        text.push_str(". ");
+                        text.push_str(&w);
+                    }
+                    state.set_usb_message(text.into());
+                }
+                Err(e) => {
+                    state.set_usb_error(true);
+                    state.set_usb_message(e.to_string().into());
+                }
+            }
+            set_usb(&ui, found);
+        });
+    });
 }
 
 /// Fills the screen for a finished backup and looks for ISOs and the
@@ -107,6 +269,9 @@ pub fn enter(ui: &AppWindow, backup: BackupDir) {
     });
     set_iso(ui, None);
     state.set_searching(true);
+    state.set_usb_stage(0);
+    with(|s| s.usb_step = None);
+    find_usb(ui);
 
     let weak = ui.as_weak();
     std::thread::spawn(move || {

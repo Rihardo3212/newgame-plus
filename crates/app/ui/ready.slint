@@ -16,6 +16,21 @@ export global ReadyState {
     in-out property <bool> iso-busy;
     in-out property <string> iso-error;
     in-out property <string> disk;
+    // Prepare USB. usb-drive is "" when no setup USB is plugged in.
+    in-out property <bool> usb-searching;
+    in-out property <string> usb-drive;
+    in-out property <bool> usb-prepared;
+    // 0 idle, 1 showing the preview, 2 working
+    in-out property <int> usb-stage;
+    in-out property <bool> usb-removing;
+    in-out property <[string]> usb-preview;
+    in-out property <string> usb-message;
+    in-out property <bool> usb-error;
+    callback usb-rescan();
+    callback usb-prepare();
+    callback usb-remove();
+    callback usb-confirm();
+    callback usb-cancel();
     callback mount-or-start();
     callback browse-iso();
     callback open-recovery();
@@ -271,15 +286,117 @@ export component ReadyView inherits VerticalLayout {
             }
 
             Rectangle {
+                height: 1px;
+                background: Theme.border;
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: @tr("Prepare the USB (optional)");
+                    color: Theme.text;
+                    font-weight: 600;
+                }
+
+                MutedText {
+                    text: @tr("Skips the Microsoft account and privacy screens, then opens NewGame+.");
+                    font-size: Theme.font-size-small;
+                    wrap: word-wrap;
+                }
+
+                if ReadyState.usb-searching: BusyLine {
+                    text: @tr("Looking for a setup USB…");
+                }
+                if !ReadyState.usb-searching && ReadyState.usb-drive == "": HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    MutedText {
+                        text: @tr("No setup USB plugged in.");
+                        font-size: Theme.font-size-small;
+                    }
+
+                    LinkButton {
+                        text: @tr("Look again");
+                        clicked => {
+                            ReadyState.usb-rescan();
+                        }
+                    }
+                }
+                if ReadyState.usb-drive != "": Text {
+                    text: ReadyState.usb-drive + (ReadyState.usb-prepared ? @tr(" · prepared") : "");
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if ReadyState.usb-stage == 1: VerticalLayout {
+                    spacing: 4px;
+                    for line in ReadyState.usb-preview: Text {
+                        text: line;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-size-small;
+                        wrap: word-wrap;
+                    }
+                }
+                if ReadyState.usb-stage == 2: BusyLine {
+                    text: ReadyState.usb-removing ? @tr("Removing…") : @tr("Writing to the USB…");
+                }
+                if ReadyState.usb-message != "": Text {
+                    text: ReadyState.usb-message;
+                    color: ReadyState.usb-error ? Theme.danger : Theme.accent;
+                    wrap: word-wrap;
+                    font-size: Theme.font-size-small;
+                }
+            }
+
+            Rectangle {
                 vertical-stretch: 1;
             }
 
-            HorizontalLayout {
+            if ReadyState.usb-stage == 1: HorizontalLayout {
+                spacing: 10px;
                 alignment: start;
-                SecondaryButton {
-                    text: @tr("Get Media Creation Tool");
+                PrimaryButton {
+                    text: ReadyState.usb-removing ? @tr("Remove") : @tr("Prepare USB");
+                    accessible-label: @tr("Confirm the USB change");
                     clicked => {
-                        ReadyState.open-download();
+                        ReadyState.usb-confirm();
+                    }
+                }
+
+                SecondaryButton {
+                    text: @tr("Cancel");
+                    clicked => {
+                        ReadyState.usb-cancel();
+                    }
+                }
+            }
+            if ReadyState.usb-stage != 1: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    alignment: start;
+                    SecondaryButton {
+                        text: ReadyState.usb-prepared ? @tr("Update USB…") : @tr("Prepare USB…");
+                        accessible-label: @tr("Prepare USB");
+                        enabled: ReadyState.usb-drive != "" && ReadyState.usb-stage == 0;
+                        clicked => {
+                            ReadyState.usb-prepare();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    if ReadyState.usb-prepared: LinkButton {
+                        text: @tr("Remove from USB");
+                        enabled: ReadyState.usb-stage == 0;
+                        clicked => {
+                            ReadyState.usb-remove();
+                        }
+                    }
+                    if !ReadyState.usb-prepared: LinkButton {
+                        text: @tr("Get Media Creation Tool");
+                        clicked => {
+                            ReadyState.open-download();
+                        }
                     }
                 }
             }

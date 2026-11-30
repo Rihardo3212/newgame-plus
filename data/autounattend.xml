@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Made by NewGame+ (https://github.com/Rihardo3212/newgame-plus).
+
+  Windows setup reads this file from the root of the USB stick. It:
+  - skips the license, PC maker, Microsoft account and privacy ("Express
+    settings" off) screens. You still choose the language, the edition and
+    the disk to install to, and you create a local account yourself;
+  - copies NewGame+ from NewGamePlus-setup\ on this stick to the desktop and
+    opens it at the first sign-in, on After reset.
+  No password and nothing personal is stored here. Delete this file (or use
+  "Remove from USB" in NewGame+) to install Windows the normal way.
+
+  Settings (Unattended Windows Setup Reference, learn.microsoft.com):
+  Microsoft-Windows-Shell-Setup/OOBE: HideEULAPage, HideOEMRegistrationScreen,
+  HideOnlineAccountScreens, ProtectYourPC = 3 (Express settings off);
+  Microsoft-Windows-Shell-Setup/FirstLogonCommands;
+  Microsoft-Windows-Deployment/RunSynchronous (specialize, runs as SYSTEM).
+-->
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="specialize">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Copy NewGame+ from the USB stick to the desktop</Description>
+          <Path>cmd.exe /c for %d in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do if exist %d:\NewGamePlus-setup\ngplus.exe copy /y %d:\NewGamePlus-setup\ngplus.exe "%PUBLIC%\Desktop\NewGame+.exe"</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+  </settings>
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Open NewGame+ on After reset once the desktop shows</Description>
+          <CommandLine>cmd.exe /c if exist "%PUBLIC%\Desktop\NewGame+.exe" reg add HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce /v NewGamePlus /t REG_SZ /d "\"%PUBLIC%\Desktop\NewGame+.exe\" --open after-reset" /f</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>
+    </component>
+  </settings>
+</unattend>

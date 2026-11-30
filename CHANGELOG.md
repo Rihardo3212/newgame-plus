@@ -7,7 +7,18 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
 ### Added
+- **Prepare USB** on *Ready to reset* (and `ngplus usb`): adds an
+  `Autounattend.xml` and a copy of NewGame+ to a Windows setup USB made
+  with the Media Creation Tool. Setup then skips the license, Microsoft
+  account and privacy screens, copies NewGame+ to the desktop and opens it
+  on After reset at the first sign-in. You still choose the disk and create
+  a local account; no password or anything personal is stored on the stick.
+  An answer file that is already there is renamed, never overwritten, and
+  **Remove from USB** puts the stick back as it was. The answer file lives
+  in `data/autounattend.xml`.
 - `ngplus health --fix-all` turns off everything new that PC Health can fix
   (startup entries, services to Manual, scheduled tasks), like clicking each
   Disable button. Undo with `ngplus health --undo-all`.
@@ -220,7 +231,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.6.0...v0.7.0

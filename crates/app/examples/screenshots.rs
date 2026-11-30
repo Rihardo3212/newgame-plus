@@ -159,6 +159,7 @@ fn fill_demo(ui: &AppWindow) {
     ready.set_iso_path(r"E:\ISO\Win11_24H2_English_x64.iso".into());
     ready.set_iso_detail("5.4 GB".into());
     ready.set_disk("C: · Example NVMe SSD · 954 GB".into());
+    ready.set_usb_drive("F: ESD-USB · 28.9 GB".into());
 
     let after = ui.global::<AfterState>();
     after.set_backups(m(vec![BackupRow {

@@ -27,6 +27,7 @@ winreg.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+roxmltree = "0.21"
 
 [lints]
 workspace = true

@@ -51,3 +51,32 @@ The command line does the same:
 .\ngplus.exe optimize --preset recommended
 .\ngplus.exe optimize --undo-all
 ```
+
+## Test Prepare USB
+
+Hyper-V can't pass a USB stick to a VM, but Windows setup also reads
+`Autounattend.xml` from a CD/DVD, so the answer file can be tested with a
+second DVD drive:
+
+1. Build the ISO (no admin needed). It holds the same files **Prepare USB**
+   writes to a stick:
+
+   ```powershell
+   .\tools\vm\New-AnswerIso.ps1
+   ```
+
+2. Make a new VM (or one without Windows yet) with `New-NGplusVM.ps1`, then
+   in an admin PowerShell add the ISO as a second DVD drive:
+
+   ```powershell
+   Add-VMDvdDrive -VMName NewGamePlus-Test -Path "$env:TEMP\NewGamePlus-answer.iso"
+   ```
+
+3. Install Windows. Check that:
+   - setup still asks for the language, edition and **the disk** (nothing is
+     wiped by itself),
+   - there is no license page, no Microsoft account sign-in and no privacy
+     ("Express settings") page; you make a local account,
+   - `NewGame+.exe` is on the desktop and NewGame+ opens on **After reset**
+     right after the first sign-in,
+   - it opens only once (not again after a restart).

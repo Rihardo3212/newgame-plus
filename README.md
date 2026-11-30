@@ -42,6 +42,7 @@ NewGame+ turns it into two steps:
 | 🔧 | **Drivers** | Finds your graphics card, processor and motherboard and opens the right driver pages (after Windows Update) |
 | 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks, programs), turns it off with one click (always undoable) and clears temp files and shader caches |
 | 🧭 | **Reset guide** | Walks you through reinstalling from an ISO, *Reset this PC* or a USB stick, with the right warnings |
+| 💾 | **Prepare USB** | Makes a Windows setup USB skip the Microsoft account and privacy screens and open NewGame+ at the first sign-in (you still pick the disk) |
 
 ## Principles
 
@@ -78,6 +79,9 @@ download is checked against its SHA-256 checksum before the exe is replaced.
 | 5 | Hardware detection and driver suggestions | ✅ Done (v0.6.0) |
 | 6 | PC Health snapshots and cleanup | ✅ Done (v0.7.0) |
 | 7 | Icon, Settings & About, profile import/export, in-app updater | ✅ Done (v0.8.0) |
+| 8 | Prepare USB: setup without the Microsoft account, NewGame+ opens after | ✅ Done (v0.9.0) |
+| 9 | Game launchers: Steam library folders and Epic installs come back | Planned |
+| 10 | Driver apps via winget, scheduled health checks, community profiles, more tweaks | Planned |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
 
@@ -118,6 +122,8 @@ ngplus health --fix-all --preview      # turn off new startup apps, services and
 ngplus health --clean all --preview    # temp files and shader caches
 ngplus health --undo-all               # put back what PC Health turned off
 ngplus profile list                    # profiles; also: use <name>, import <file>, export <file>
+ngplus usb --preview                   # prepare a Windows setup USB (finds it by itself)
+ngplus usb --remove                    # make it a normal setup USB again
 ngplus update --check                  # is there a newer version?
 ngplus update                          # download, check SHA-256, replace the exe
 ```

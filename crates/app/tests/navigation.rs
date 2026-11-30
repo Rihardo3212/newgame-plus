@@ -121,3 +121,27 @@ fn debloat_presets_and_rows_call_back() {
     assert_eq!(*presets.borrow(), vec![0, 2]);
     assert_eq!(*toggles.borrow(), vec![(0, 0)]);
 }
+
+#[test]
+fn prepare_usb_buttons_call_back() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = AppWindow::new().unwrap();
+    let ready = ui.global::<ReadyState>();
+    ready.set_usb_drive("F: ESD-USB · 28.9 GB".into());
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let sink = calls.clone();
+    ready.on_usb_prepare(move || sink.borrow_mut().push("prepare".into()));
+    let sink = calls.clone();
+    ready.on_usb_confirm(move || sink.borrow_mut().push("confirm".into()));
+
+    ui.global::<BeforeState>().set_stage(3);
+    // Nested `if`s are only built once the window is shown.
+    ui.show().unwrap();
+    press(&ui, "Before reset");
+    press(&ui, "Prepare USB");
+    // The confirm button only shows with a preview.
+    ready.set_usb_stage(1);
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+    press(&ui, "Confirm the USB change");
+    assert_eq!(*calls.borrow(), ["prepare", "confirm"]);
+}
