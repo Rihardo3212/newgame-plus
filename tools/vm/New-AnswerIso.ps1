@@ -14,12 +14,16 @@
 .PARAMETER Exe
     ngplus.exe to include. Default: target\release\ngplus.exe.
 
+.PARAMETER Account
+    Name of the local account setup makes (no password). Default: tester.
+
 .PARAMETER Out
     ISO to write. Default: NewGamePlus-answer.iso in %TEMP%.
 #>
 [CmdletBinding()]
 param(
     [string]$Exe,
+    [string]$Account = 'tester',
     [string]$Out = (Join-Path $env:TEMP 'NewGamePlus-answer.iso')
 )
 
@@ -31,7 +35,9 @@ if (Test-Path $Out) { throw "$Out already exists; delete it or pick another -Out
 
 $stage = Join-Path $env:TEMP ("NewGamePlus-answer-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force (Join-Path $stage 'NewGamePlus-setup') | Out-Null
-Copy-Item (Join-Path $repo 'data\autounattend.xml') (Join-Path $stage 'Autounattend.xml')
+# Same as Prepare USB: the template with the account name filled in.
+$xml = (Get-Content -Raw (Join-Path $repo 'data\autounattend.xml')).Replace('{{ACCOUNT}}', [Security.SecurityElement]::Escape($Account))
+[IO.File]::WriteAllText((Join-Path $stage 'Autounattend.xml'), $xml, (New-Object Text.UTF8Encoding $false))
 Copy-Item $Exe (Join-Path $stage 'NewGamePlus-setup\ngplus.exe')
 
 $fs = New-Object -ComObject IMAPI2FS.MsftFileSystemImage

@@ -7,6 +7,24 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+### Fixed
+- **Prepare USB** did nothing on current Windows 11 setup: the answer file
+  had no `windowsPE` section, so setup ignored it and showed every screen.
+  It now accepts the license in that first part, and the rest runs.
+  Found by installing Windows 11 Home (build 26300) in a Hyper-V VM.
+- Opening NewGame+ at the first sign-in now starts it instead of running
+  it, so the desktop doesn't wait for NewGame+ to close.
+
+### Changed
+- **Prepare USB** asks for a Windows account name. The answer file makes
+  that local account with no password and signs in to it once by itself,
+  because setup now stops at the account step when the Microsoft account
+  screens are hidden and no account is given, and gives up if nobody signs
+  in after it. Add a password afterwards in
+  *Settings → Accounts → Sign-in options*. The name is the only thing you
+  type that goes on the stick. `ngplus usb --account NAME` (default: your
+  current user name).
+
 ## [0.11.0] - 2026-11-30
 
 ### Added

@@ -2,7 +2,7 @@
 // best first (PLAN.md 5.11). NewGame+ never reinstalls Windows itself.
 
 import { Theme } from "theme.slint";
-import { Badge, BusyLine, Card, CardTitle, Footer, LinkButton, MutedText, Notice, PageHeader, PrimaryButton, SecondaryButton } from "components.slint";
+import { Badge, BusyLine, Card, CardTitle, Footer, LinkButton, MutedText, Notice, PageHeader, PrimaryButton, SecondaryButton, TextField } from "components.slint";
 
 export global ReadyState {
     in-out property <string> summary;
@@ -20,6 +20,8 @@ export global ReadyState {
     in-out property <bool> usb-searching;
     in-out property <string> usb-drive;
     in-out property <bool> usb-prepared;
+    // Name of the local account setup makes (no password).
+    in-out property <string> usb-account;
     // 0 idle, 1 showing the preview, 2 working
     in-out property <int> usb-stage;
     in-out property <bool> usb-removing;
@@ -299,7 +301,7 @@ export component ReadyView inherits VerticalLayout {
                 }
 
                 MutedText {
-                    text: @tr("Skips the Microsoft account and privacy screens, then opens NewGame+.");
+                    text: @tr("Skips the Microsoft account and privacy screens, makes a local account with no password, then opens NewGame+.");
                     font-size: Theme.font-size-small;
                     wrap: word-wrap;
                 }
@@ -326,6 +328,20 @@ export component ReadyView inherits VerticalLayout {
                     text: ReadyState.usb-drive + (ReadyState.usb-prepared ? @tr(" · prepared") : "");
                     color: Theme.text;
                     wrap: word-wrap;
+                }
+                if ReadyState.usb-drive != "" && !ReadyState.usb-removing: VerticalLayout {
+                    spacing: 4px;
+                    MutedText {
+                        text: @tr("Windows account name");
+                        font-size: Theme.font-size-small;
+                    }
+
+                    TextField {
+                        label: @tr("Windows account name");
+                        placeholder: @tr("e.g. Alex");
+                        text <=> ReadyState.usb-account;
+                        enabled: ReadyState.usb-stage == 0;
+                    }
                 }
                 if ReadyState.usb-stage == 1: VerticalLayout {
                     spacing: 4px;

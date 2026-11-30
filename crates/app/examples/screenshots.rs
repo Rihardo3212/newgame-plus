@@ -160,6 +160,7 @@ fn fill_demo(ui: &AppWindow) {
     ready.set_iso_detail("5.4 GB".into());
     ready.set_disk("C: · Example NVMe SSD · 954 GB".into());
     ready.set_usb_drive("F: ESD-USB · 28.9 GB".into());
+    ready.set_usb_account("Alex".into());
 
     let after = ui.global::<AfterState>();
     after.set_backups(m(vec![BackupRow {

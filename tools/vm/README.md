@@ -74,9 +74,20 @@ second DVD drive:
 
 3. Install Windows. Check that:
    - setup still asks for the language, edition and **the disk** (nothing is
-     wiped by itself),
-   - there is no license page, no Microsoft account sign-in and no privacy
-     ("Express settings") page; you make a local account,
+     wiped by itself), and after the restarts for the region and keyboard,
+   - there is no license page, no Microsoft account sign-in, no account
+     page and no privacy ("Express settings") page; setup signs in to the
+     local account from the ISO (`tester` by default, `-Account` changes it)
+     without a password,
    - `NewGame+.exe` is on the desktop and NewGame+ opens on **After reset**
      right after the first sign-in,
    - it opens only once (not again after a restart).
+
+   If none of this happens, look in `C:\Windows\Panther\setupact.log` for
+   `UnattendSearch`. Setup only keeps an answer file it finds on the stick
+   when the file has a `windowsPE` pass; without one it logs "does not meet
+   criteria" and the later passes never run. If the license page shows,
+   check that the answer ISO is really in: Shift+F10 in setup, then
+   `diskpart` and `list volume` should show `NGPLUS`. After rebuilding the
+   ISO, Hyper-V can list its path while the drive says "No Media"; set the
+   drive's path again.

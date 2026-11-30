@@ -151,8 +151,17 @@ fn usb_preview(ui: &AppWindow, remove: bool) {
     let mut step: Box<dyn Step + Send> = if remove {
         Box::new(UnprepareUsbStep::new(stick.root()))
     } else {
+        let account = match usb::check_account_name(&state.get_usb_account()) {
+            Ok(name) => name,
+            Err(e) => {
+                state.set_usb_error(true);
+                state.set_usb_message(e.into());
+                return;
+            }
+        };
+        state.set_usb_account(account.clone().into());
         match std::env::current_exe() {
-            Ok(exe) => Box::new(PrepareUsbStep::new(stick.root(), exe)),
+            Ok(exe) => Box::new(PrepareUsbStep::new(stick.root(), exe, &account)),
             Err(e) => {
                 state.set_usb_error(true);
                 state.set_usb_message(e.to_string().into());
@@ -271,6 +280,11 @@ pub fn enter(ui: &AppWindow, backup: BackupDir) {
     state.set_searching(true);
     state.set_usb_stage(0);
     with(|s| s.usb_step = None);
+    if state.get_usb_account().is_empty()
+        && let Some(name) = usb::suggested_account_name()
+    {
+        state.set_usb_account(name.into());
+    }
     find_usb(ui);
 
     let weak = ui.as_weak();

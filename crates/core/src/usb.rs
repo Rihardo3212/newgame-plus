@@ -2,8 +2,10 @@
 //! NewGame+ to a Windows install USB stick, so setup skips the Microsoft
 //! account and privacy screens and NewGame+ opens at the first sign-in.
 //!
-//! Setup still asks for the disk to install to and for a local account:
-//! nothing is wiped automatically and no password is stored. The answer file
+//! Setup still asks for the disk to install to, so nothing is wiped
+//! automatically. The local account is made by the answer file with the name
+//! the user picks and no password (newer setup builds stop when the account
+//! screens are hidden and no account is given). The answer file template
 //! lives in `data/autounattend.xml`.
 //!
 //! Nothing on the stick is deleted: an answer file that is already there and
@@ -16,8 +18,26 @@ use crate::error::{Error, Result};
 use crate::job::{ItemKind, Preview, PreviewItem, Step, StepContext, StepReport};
 use crate::system::{Drive, DriveKind};
 
-/// The answer file written to the stick.
-pub const ANSWER_FILE: &str = include_str!("../../../data/autounattend.xml");
+/// The answer file template; [`answer_file`] fills in the account name.
+pub const ANSWER_TEMPLATE: &str = include_str!("../../../data/autounattend.xml");
+/// Replaced by the account name in the template.
+const ACCOUNT_SLOT: &str = "{{ACCOUNT}}";
+/// Longest local account name Windows allows.
+const MAX_ACCOUNT_LEN: usize = 20;
+/// Names Windows keeps for itself (built-in accounts and groups).
+const RESERVED_NAMES: &[&str] = &[
+    "administrator",
+    "administrators",
+    "guest",
+    "guests",
+    "user",
+    "users",
+    "defaultaccount",
+    "defaultuser0",
+    "wdagutilityaccount",
+    "system",
+    "everyone",
+];
 /// Found in every answer file NewGame+ writes.
 pub const MARKER: &str = "Made by NewGame+";
 /// Setup only looks for this name, at the root of the drive.
@@ -116,6 +136,58 @@ pub fn find_install_usbs(drives: &[Drive]) -> Vec<InstallUsb> {
         .collect()
 }
 
+/// Checks a local account name the way Windows does and returns it trimmed,
+/// or says what is wrong with it.
+pub fn check_account_name(name: &str) -> std::result::Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Type a name for the Windows account.".into());
+    }
+    if name.chars().count() > MAX_ACCOUNT_LEN {
+        return Err(format!(
+            "The account name can be at most {MAX_ACCOUNT_LEN} characters."
+        ));
+    }
+    const NOT_ALLOWED: &str = "\"/\\[]:;|=,+*?<>@%";
+    if let Some(c) = name
+        .chars()
+        .find(|c| NOT_ALLOWED.contains(*c) || c.is_control())
+    {
+        return Err(format!("The account name can't contain {c}"));
+    }
+    if name.chars().all(|c| c == '.' || c == ' ') {
+        return Err("The account name needs a letter or number.".into());
+    }
+    if RESERVED_NAMES.contains(&name.to_lowercase().as_str()) {
+        return Err(format!(
+            "\"{name}\" is reserved by Windows; pick another name."
+        ));
+    }
+    Ok(name.to_string())
+}
+
+/// The current Windows user name, when it would also work as the new
+/// account's name (a suggestion for the name field).
+pub fn suggested_account_name() -> Option<String> {
+    std::env::var("USERNAME")
+        .ok()
+        .and_then(|n| check_account_name(&n).ok())
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// The answer file for a local account called `account` (already checked
+/// with [`check_account_name`]).
+pub fn answer_file(account: &str) -> String {
+    ANSWER_TEMPLATE.replace(ACCOUNT_SLOT, &xml_escape(account))
+}
+
 fn io<'a>(action: &'static str, path: &'a Path) -> impl FnOnce(std::io::Error) -> Error + 'a {
     move |e| Error::io(action, path, e)
 }
@@ -124,18 +196,22 @@ fn io<'a>(action: &'static str, path: &'a Path) -> impl FnOnce(std::io::Error) -
 pub struct PrepareUsbStep {
     root: PathBuf,
     exe: PathBuf,
+    account: String,
 }
 
 impl PrepareUsbStep {
-    /// `root` is the stick ("E:\"), `exe` the ngplus.exe to copy.
-    pub fn new(root: impl Into<PathBuf>, exe: impl Into<PathBuf>) -> Self {
+    /// `root` is the stick ("E:\"), `exe` the ngplus.exe to copy, `account`
+    /// the name of the local account setup makes.
+    pub fn new(root: impl Into<PathBuf>, exe: impl Into<PathBuf>, account: &str) -> Self {
         PrepareUsbStep {
             root: root.into(),
             exe: exe.into(),
+            account: account.trim().to_string(),
         }
     }
 
     fn check(&self) -> Result<UsbState> {
+        check_account_name(&self.account).map_err(Error::Message)?;
         if !is_windows_setup(&self.root) {
             return Err(Error::Message(format!(
                 "{} is not a Windows setup USB (no setup.exe and sources\\install.wim). \
@@ -186,13 +262,19 @@ impl Step for PrepareUsbStep {
         ));
         items.push(PreviewItem::new(
             ItemKind::Add,
+            format!("Local account \"{}\"", self.account),
+            "made by setup with no password and signed in to once by itself; add a \
+             password afterwards in Settings → Accounts → Sign-in options",
+        ));
+        items.push(PreviewItem::new(
+            ItemKind::Add,
             format!("{SETUP_DIR}\\ngplus.exe"),
             "copied to the desktop during setup; opens After reset at the first sign-in",
         ));
         items.push(PreviewItem::new(
             ItemKind::Info,
             "Still up to you in setup",
-            "language, edition, the disk to install to, and your local account and password",
+            "language, edition, the disk to install to, then region and keyboard",
         ));
         items.push(PreviewItem::new(
             ItemKind::Warning,
@@ -226,8 +308,12 @@ impl Step for PrepareUsbStep {
         let readme = dir.join("README.txt");
         std::fs::write(&readme, README).map_err(io("write", &readme))?;
         ctx.progress(0.9, "Writing the answer file…");
-        std::fs::write(&answer, ANSWER_FILE).map_err(io("write", &answer))?;
-        ctx.log(format!("wrote {}", answer.display()));
+        std::fs::write(&answer, answer_file(&self.account)).map_err(io("write", &answer))?;
+        ctx.log(format!(
+            "wrote {} (local account \"{}\")",
+            answer.display(),
+            self.account
+        ));
         ctx.progress(1.0, "Done");
         let mut report = StepReport::new(format!(
             "{} is ready: boot from it to reinstall Windows",
@@ -367,15 +453,57 @@ mod tests {
 
     #[test]
     fn answer_file_is_valid_and_safe() {
-        assert!(ANSWER_FILE.contains(MARKER));
-        let doc = roxmltree::Document::parse(ANSWER_FILE).expect("well-formed XML");
+        assert!(ANSWER_TEMPLATE.contains(MARKER));
+        let text = answer_file("Gamer & Co");
+        assert!(!text.contains(ACCOUNT_SLOT));
+        let doc = roxmltree::Document::parse(&text).expect("well-formed XML");
+        let account: Vec<&str> = doc
+            .descendants()
+            .filter(|n| {
+                n.has_tag_name("Name")
+                    || n.has_tag_name("DisplayName")
+                    || n.has_tag_name("Username")
+            })
+            .filter_map(|n| n.text())
+            .collect();
+        assert_eq!(account, ["Gamer & Co", "Gamer & Co", "Gamer & Co"]);
+        // Passwords are there only to say "none".
+        let passwords: Vec<&str> = doc
+            .descendants()
+            .filter(|n| n.has_tag_name("Password"))
+            .map(|p| {
+                p.children()
+                    .find(|n| n.has_tag_name("Value"))
+                    .and_then(|v| v.text())
+                    .unwrap_or("")
+            })
+            .collect();
+        assert_eq!(passwords, ["", ""]);
+        // It signs in by itself only once.
+        let count = doc
+            .descendants()
+            .find(|n| n.has_tag_name("LogonCount"))
+            .and_then(|n| n.text());
+        assert_eq!(count, Some("1"));
         let names: Vec<&str> = doc
             .descendants()
             .filter(|n| n.is_element())
             .map(|n| n.tag_name().name())
             .collect();
+        // Setup ignores an answer file on the stick that has no windowsPE
+        // pass, so specialize and oobeSystem would never run.
+        let passes: Vec<&str> = doc
+            .descendants()
+            .filter(|n| n.has_tag_name("settings"))
+            .filter_map(|n| n.attribute("pass"))
+            .collect();
+        assert_eq!(passes, ["windowsPE", "specialize", "oobeSystem"]);
         for needed in [
+            "AcceptEula",
             "HideOnlineAccountScreens",
+            "HideLocalAccountScreen",
+            "LocalAccount",
+            "AutoLogon",
             "HideEULAPage",
             "ProtectYourPC",
             "FirstLogonCommands",
@@ -383,21 +511,38 @@ mod tests {
         ] {
             assert!(names.contains(&needed), "{needed}");
         }
-        // Never wipe a disk, make an account or store a password.
-        for never in [
-            "DiskConfiguration",
-            "InstallTo",
-            "UserAccounts",
-            "LocalAccounts",
-            "AutoLogon",
-            "Password",
-            "ProductKey",
-        ] {
+        // Never wipe a disk or carry a key.
+        for never in ["DiskConfiguration", "InstallTo", "ProductKey"] {
             assert!(!names.contains(&never), "{never}");
         }
         // The copy command and the answer file agree on the folder name.
-        assert!(ANSWER_FILE.contains(&format!("{SETUP_DIR}\\ngplus.exe")));
-        assert!(ANSWER_FILE.contains("--open after-reset"));
+        assert!(text.contains(&format!("{SETUP_DIR}\\ngplus.exe")));
+        assert!(text.contains("--open after-reset"));
+        // Explorer waits for RunOnce entries before the desktop counts as
+        // ready; NewGame+ stays open, so it must be started, not run.
+        assert!(text.contains(r#"/d "cmd.exe /c start \"\" "#));
+    }
+
+    #[test]
+    fn account_names_follow_windows_rules() {
+        assert_eq!(check_account_name("  Alex ").unwrap(), "Alex");
+        assert_eq!(check_account_name("Gamer & Co").unwrap(), "Gamer & Co");
+        assert!(check_account_name("ÄŗņēŠ").is_ok());
+        for bad in [
+            "",
+            "   ",
+            "...",
+            "a/b",
+            "a\\b",
+            "x@y",
+            "a\"b",
+            "abcdefghijklmnopqrstu",
+            "Administrator",
+            "user",
+            "Guest",
+        ] {
+            assert!(check_account_name(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]
@@ -410,16 +555,21 @@ mod tests {
     #[test]
     fn prepare_then_remove_leaves_the_stick_as_it_was() {
         let (_d, root, exe) = stick();
-        let mut prep = PrepareUsbStep::new(&root, &exe);
+        // A name Windows would refuse stops it before anything is written.
+        assert!(PrepareUsbStep::new(&root, &exe, "Guest").preview().is_err());
+        assert!(!root.join(ANSWER_NAME).exists());
+        let mut prep = PrepareUsbStep::new(&root, &exe, "Alex");
         run(&mut prep);
         let state = UsbState::read(&root);
         assert!(state.prepared);
+        let written = std::fs::read_to_string(root.join(ANSWER_NAME)).unwrap();
+        assert!(written.contains("<Name>Alex</Name>"));
         assert_eq!(
             std::fs::read_to_string(root.join(SETUP_DIR).join("ngplus.exe")).unwrap(),
             "exe"
         );
         // Preparing again just updates it.
-        run(&mut PrepareUsbStep::new(&root, &exe));
+        run(&mut PrepareUsbStep::new(&root, &exe, "Alex"));
         assert!(!root.join(KEPT_NAME).exists());
 
         run(&mut UnprepareUsbStep::new(&root));
@@ -432,7 +582,7 @@ mod tests {
     fn an_existing_answer_file_is_kept_and_put_back() {
         let (_d, root, exe) = stick();
         std::fs::write(root.join(ANSWER_NAME), "<unattend>mine</unattend>").unwrap();
-        let mut prep = PrepareUsbStep::new(&root, &exe);
+        let mut prep = PrepareUsbStep::new(&root, &exe, "Alex");
         let preview = prep.preview().unwrap();
         assert!(preview.items.iter().any(|i| i.kind == ItemKind::Change));
         ctx_run(&mut prep).unwrap();
@@ -458,7 +608,7 @@ mod tests {
         let (_d, root, exe) = stick();
         std::fs::write(root.join(ANSWER_NAME), "a").unwrap();
         std::fs::write(root.join(KEPT_NAME), "b").unwrap();
-        assert!(PrepareUsbStep::new(&root, &exe).preview().is_err());
+        assert!(PrepareUsbStep::new(&root, &exe, "Alex").preview().is_err());
         assert_eq!(
             std::fs::read_to_string(root.join(ANSWER_NAME)).unwrap(),
             "a"
@@ -470,6 +620,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("ngplus.exe");
         std::fs::write(&exe, "exe").unwrap();
-        assert!(PrepareUsbStep::new(dir.path(), &exe).preview().is_err());
+        assert!(
+            PrepareUsbStep::new(dir.path(), &exe, "Alex")
+                .preview()
+                .is_err()
+        );
     }
 }

@@ -152,6 +152,54 @@ export component LinkButton inherits Rectangle {
     }
 }
 
+// One-line text field with a placeholder.
+export component TextField inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in-out property <string> text;
+    callback edited(string);
+
+    min-height: Theme.control-height;
+    max-height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent-border : Theme.border-control;
+    background: Theme.surface;
+
+    if root.text == "": Text {
+        x: 12px;
+        width: root.width - 24px;
+        height: root.height;
+        text: root.placeholder;
+        color: Theme.text-muted;
+        font-size: Theme.font-size-body;
+        vertical-alignment: center;
+    }
+
+    input := TextInput {
+        x: 12px;
+        width: root.width - 24px;
+        height: root.height;
+        text <=> root.text;
+        enabled: root.enabled;
+        single-line: true;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-size-body;
+        vertical-alignment: center;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accessible-value: self.text;
+        accessible-action-set-value(value) => {
+            self.text = value;
+            root.edited(value);
+        }
+        edited => {
+            root.edited(self.text);
+        }
+    }
+}
+
 // Green checkbox with a label.
 export component Check inherits Rectangle {
     in property <string> text;

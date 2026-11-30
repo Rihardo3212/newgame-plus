@@ -3,21 +3,43 @@
   Made by NewGame+ (https://github.com/Rihardo3212/newgame-plus).
 
   Windows setup reads this file from the root of the USB stick. It:
-  - skips the license, PC maker, Microsoft account and privacy ("Express
-    settings" off) screens. You still choose the language, the edition and
-    the disk to install to, and you create a local account yourself;
+  - skips the license, PC maker, Microsoft account, account and privacy
+    ("Express settings") screens. You still choose the language, the
+    edition and the disk to install to;
+  - makes the local account named below, with no password, and signs in to
+    it once by itself (AutoLogon, LogonCount 1). Add a password afterwards in
+    Settings > Accounts > Sign-in options;
   - copies NewGame+ from NewGamePlus-setup\ on this stick to the desktop and
     opens it at the first sign-in, on After reset.
-  No password and nothing personal is stored here. Delete this file (or use
-  "Remove from USB" in NewGame+) to install Windows the normal way.
+  No password is stored here; the account name is the only thing you typed.
+  Delete this file (or use "Remove from USB" in NewGame+) to install Windows
+  the normal way.
 
   Settings (Unattended Windows Setup Reference, learn.microsoft.com):
+  Microsoft-Windows-Setup/UserData/AcceptEula (windowsPE). Setup only keeps
+  an answer file found on the stick when it has a windowsPE pass; without one
+  the later passes below never run;
   Microsoft-Windows-Shell-Setup/OOBE: HideEULAPage, HideOEMRegistrationScreen,
-  HideOnlineAccountScreens, ProtectYourPC = 3 (Express settings off);
-  Microsoft-Windows-Shell-Setup/FirstLogonCommands;
+  HideOnlineAccountScreens, HideLocalAccountScreen, ProtectYourPC = 3
+  (Express settings off);
+  Microsoft-Windows-Shell-Setup/UserAccounts/LocalAccounts and AutoLogon.
+  Without the account setup has no page left to make one, and without the
+  first sign-in it waits at the sign-in screen until it gives up and starts
+  over;
+  Microsoft-Windows-Shell-Setup/FirstLogonCommands. The RunOnce entry it adds
+  uses "start" so it returns at once: Explorer waits for RunOnce entries, and
+  if the desktop isn't ready within a few minutes of the first sign-in,
+  Windows undoes the setup and starts it over;
   Microsoft-Windows-Deployment/RunSynchronous (specialize, runs as SYSTEM).
 -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="windowsPE">
+    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <UserData>
+        <AcceptEula>true</AcceptEula>
+      </UserData>
+    </component>
+  </settings>
   <settings pass="specialize">
     <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
       <RunSynchronous>
@@ -31,17 +53,40 @@
   </settings>
   <settings pass="oobeSystem">
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <AutoLogon>
+        <Username>{{ACCOUNT}}</Username>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Password>
+          <Value></Value>
+          <PlainText>true</PlainText>
+        </Password>
+      </AutoLogon>
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
         <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
         <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideLocalAccountScreen>true</HideLocalAccountScreen>
         <ProtectYourPC>3</ProtectYourPC>
       </OOBE>
+      <UserAccounts>
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>{{ACCOUNT}}</Name>
+            <DisplayName>{{ACCOUNT}}</DisplayName>
+            <Group>Administrators</Group>
+            <Password>
+              <Value></Value>
+              <PlainText>true</PlainText>
+            </Password>
+          </LocalAccount>
+        </LocalAccounts>
+      </UserAccounts>
       <FirstLogonCommands>
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
           <Description>Open NewGame+ on After reset once the desktop shows</Description>
-          <CommandLine>cmd.exe /c if exist "%PUBLIC%\Desktop\NewGame+.exe" reg add HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce /v NewGamePlus /t REG_SZ /d "\"%PUBLIC%\Desktop\NewGame+.exe\" --open after-reset" /f</CommandLine>
+          <CommandLine>cmd.exe /c if exist "%PUBLIC%\Desktop\NewGame+.exe" reg add HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce /v NewGamePlus /t REG_SZ /d "cmd.exe /c start \"\" \"%PUBLIC%\Desktop\NewGame+.exe\" --open after-reset" /f</CommandLine>
         </SynchronousCommand>
       </FirstLogonCommands>
     </component>

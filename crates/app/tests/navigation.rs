@@ -138,6 +138,13 @@ fn prepare_usb_buttons_call_back() {
     // Nested `if`s are only built once the window is shown.
     ui.show().unwrap();
     press(&ui, "Before reset");
+    // The account name typed in the field reaches the state.
+    let field = ElementHandle::find_by_accessible_label(&ui, "Windows account name")
+        .find(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::TextInput))
+        .expect("account name field");
+    field.set_accessible_value("Alex");
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+    assert_eq!(ready.get_usb_account(), "Alex");
     press(&ui, "Prepare USB");
     // The confirm button only shows with a preview.
     ready.set_usb_stage(1);

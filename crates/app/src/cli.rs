@@ -131,6 +131,10 @@ pub enum Command {
         /// The setup USB, e.g. E:. Found automatically if there is only one.
         #[arg(long)]
         to: Option<String>,
+        /// Name of the local account setup makes (no password; add one in
+        /// Windows afterwards). Default: your current user name.
+        #[arg(long)]
+        account: Option<String>,
         /// Take NewGame+'s files off the USB again.
         #[arg(long)]
         remove: bool,
@@ -466,6 +470,7 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
         }
         Command::Usb {
             to,
+            account,
             remove,
             preview,
             yes,
@@ -475,7 +480,11 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
                 Box::new(usb::UnprepareUsbStep::new(root))
             } else {
                 let exe = std::env::current_exe().context("finding ngplus.exe")?;
-                Box::new(usb::PrepareUsbStep::new(root, exe))
+                let account = account
+                    .or_else(usb::suggested_account_name)
+                    .context("give the new Windows account a name with --account NAME")?;
+                let account = usb::check_account_name(&account).map_err(anyhow::Error::msg)?;
+                Box::new(usb::PrepareUsbStep::new(root, exe, &account))
             };
             run_steps(vec![step], preview, yes, None, "usb")
         }

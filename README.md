@@ -43,7 +43,7 @@ NewGame+ turns it into two steps:
 | 🔧 | **Drivers** | Finds your graphics card, processor and motherboard, installs the NVIDIA app or Intel Driver & Support Assistant with winget, and opens the right driver pages (after Windows Update) |
 | 🩺 | **PC Health** | Shows what crept in since your fresh install (startup apps, services, tasks, programs), turns it off with one click (always undoable), clears temp files and shader caches, and can check once a week by itself |
 | 🧭 | **Reset guide** | Walks you through reinstalling from an ISO, *Reset this PC* or a USB stick, with the right warnings |
-| 💾 | **Prepare USB** | Makes a Windows setup USB skip the Microsoft account and privacy screens and open NewGame+ at the first sign-in (you still pick the disk) |
+| 💾 | **Prepare USB** | Makes a Windows setup USB skip the Microsoft account and privacy screens, make a local account with the name you pick, and open NewGame+ at the first sign-in (you still pick the disk) |
 
 ## Principles
 
@@ -128,7 +128,7 @@ ngplus profile list                    # profiles; also: use <name>, import <fil
 ngplus profile check my.toml           # before sharing it in profiles/community
 ngplus launchers --preview             # games on other drives and how they come back
 ngplus launchers --undo                # Epic forgets the games NewGame+ re-linked
-ngplus usb --preview                   # prepare a Windows setup USB (finds it by itself)
+ngplus usb --account Alex --preview    # prepare a Windows setup USB (finds it by itself)
 ngplus usb --remove                    # make it a normal setup USB again
 ngplus update --check                  # is there a newer version?
 ngplus update                          # download, check SHA-256, replace the exe
