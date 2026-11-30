@@ -9,6 +9,7 @@ pub mod backup_dir;
 pub mod debloat;
 pub mod drivers;
 pub mod elevate;
+pub mod elevate_pipe;
 pub mod error;
 pub mod folders;
 pub mod hardware;

@@ -27,6 +27,6 @@ You should get a first reply within a week. Once a fix is released, the advisory
 Examples of things we want to hear about:
 
 - the updater accepting a file that does not match its checksum,
-- elevation (`--run-elevated`) being abused to run something the user did not approve,
+- elevation (the `elevated-session` helper and its named pipe) being abused to run something the user did not approve,
 - a tweak or profile that can disable security features, despite the protected list,
 - backups or logs exposing data they should not.

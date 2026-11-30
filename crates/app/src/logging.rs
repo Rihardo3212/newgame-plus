@@ -11,7 +11,11 @@ use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberI
 /// it logs to the console only and says why.
 pub fn init() -> Option<WorkerGuard> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let console = fmt::layer().with_writer(std::io::stderr);
+    // Colour only where it shows as colour: not in a file (`> log.txt`) or
+    // an old console without colour support.
+    let console = fmt::layer()
+        .with_ansi(crate::console::stderr_supports_color())
+        .with_writer(std::io::stderr);
 
     let file = ngplus_core::paths::log_dir()
         .map_err(|e| e.to_string())

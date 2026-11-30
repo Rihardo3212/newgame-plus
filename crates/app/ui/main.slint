@@ -45,9 +45,11 @@ export component AppWindow inherits Window {
         ScrollView {
             horizontal-stretch: 1;
 
+            // No explicit min-height here: the ScrollView scrolls as far as
+            // this layout's own minimum height, and the layout already fills
+            // the view when the screen is short (so footers sit at the bottom).
             VerticalLayout {
                 width: parent.visible-width;
-                min-height: parent.visible-height;
 
                 if root.current-screen == Screen.home: HomeScreen {
                     navigate(screen) => {

@@ -46,7 +46,7 @@ pub fn section(title: &str, result: &Result<Preview, String>) -> PreviewSection 
                     .iter()
                     .map(|i| PreviewRow {
                         label: i.label.as_str().into(),
-                        detail: i.detail.as_str().into(),
+                        detail: soft_breaks(&i.detail).into(),
                         kind: kind_name(i.kind).into(),
                         admin: i.needs_admin,
                     })
@@ -113,9 +113,54 @@ fn fit_chips(names: &[String], max: usize, budget: usize) -> usize {
     count
 }
 
+/// Lets long CamelCase names (registry values such as
+/// `DisableTailoredExperiencesWithDiagnosticData`) wrap: an invisible break
+/// point goes before each capital inside a word longer than 16 letters.
+/// Without it such a word sets how narrow a column can get.
+pub fn soft_breaks(text: &str) -> String {
+    const ZWSP: char = '\u{200B}';
+    let mut out = String::with_capacity(text.len() + 8);
+    for (i, word) in text.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        if word.chars().count() <= 16 {
+            out.push_str(word);
+            continue;
+        }
+        let mut prev_lower = false;
+        for c in word.chars() {
+            if c.is_uppercase() && prev_lower {
+                out.push(ZWSP);
+            }
+            prev_lower = c.is_lowercase();
+            out.push(c);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_names_get_break_points() {
+        let s = soft_breaks("DisableTailoredExperiences not set \u{2192} 1");
+        assert_eq!(
+            s,
+            "Disable\u{200B}Tailored\u{200B}Experiences not set \u{2192} 1"
+        );
+        assert_eq!(
+            soft_breaks("Balanced \u{2192} High performance"),
+            "Balanced \u{2192} High performance"
+        );
+        assert_eq!(
+            soft_breaks("AllowTelemetry"),
+            "AllowTelemetry",
+            "short words stay"
+        );
+    }
 
     fn names(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()

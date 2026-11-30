@@ -7,6 +7,30 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+### Changed
+- A job asks Windows for admin permission **once**. Before, Debloat &
+  Optimize could ask up to three times (restore point, apps for new users,
+  settings). The admin helper now stays for the whole job and talks to
+  NewGame+ over a private named pipe; each side checks that the other is
+  the right process, and the helper exits when the job ends. If the prompt
+  is declined, the job doesn't ask again.
+- The window fits small screens (1024×768, or large display scaling): it
+  opens as big as the free part of the screen instead of running off it.
+- **Drivers** says when looking at the hardware takes long (the first time
+  after Windows is installed it can take a few minutes).
+
+### Fixed
+- Pages taller than the window scroll again. Before, the bottom of a long
+  page (such as the **Preview** and **Apply** buttons in Debloat &
+  Optimize on a small screen) was cut off with no way to reach it.
+- Long setting names (like `DisableTailoredExperiencesWithDiagnosticData`)
+  wrap instead of pushing the columns past the edge of the window, and
+  names that wrap onto two lines no longer overlap the line below.
+- The job log lists the settings that needed admin when they are undone,
+  and no longer says "applied apply ..." when they are applied.
+- Log lines in a terminal no longer show colour codes as text (`←[2m...`)
+  in consoles without colour support or when saved to a file.
+
 ## [0.11.2] - 2026-11-30
 
 ### Fixed

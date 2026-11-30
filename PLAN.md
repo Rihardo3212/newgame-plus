@@ -326,7 +326,7 @@ The last step of *After reset*, also available on its own from Home. Inspired by
 
 ### 5.8 Admin / elevation
 - The exe runs **as the normal user** (manifest `asInvoker`), because winget and game saves belong to the user.
-- Steps that need admin (HKLM tweaks, services) are grouped; the app relaunches itself elevated with a job file (`ngplus.exe --run-elevated <job.toml>`), and reads results back.
+- Steps that need admin (HKLM tweaks, services) are grouped; the first one in a job relaunches the app elevated (`ngplus.exe elevated-session <pipe> <pid>`), which then does the admin part of every step in that job over a private named pipe and exits when the job ends, so a job asks once. Both ends check the other's process ID.
 - Show a shield icon next to steps that need admin.
 
 ### 5.9 Safety rules (apply everywhere)

@@ -36,9 +36,9 @@ A Hyper-V VM is the easiest way.
    `Get-AppxProvisionedPackage -Online | Select DisplayName`.
 3. Open **Debloat & Optimize**, pick **Recommended**, **Preview**, then
    apply. The removable apps that are installed (News, Weather, Solitaire,
-   Clipchamp ...) are listed. Windows asks for admin permission up to
-   three times: for the restore point, for removing the apps for new
-   users, and for the settings.
+   Clipchamp ...) are listed. Windows asks for admin permission once for
+   the whole job (restore point, removing the apps for new users, and the
+   settings).
 4. Check that they are gone for this user and for new users (run both
    commands from step 2 again), and that the Store, App Installer and
    Windows Security are still there.

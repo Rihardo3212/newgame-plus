@@ -24,6 +24,7 @@ self-replace = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true
+windows-sys.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -287,6 +287,8 @@ pub fn run_job(
         };
         let _ = events.send(Event::StepFinished { index, result });
     }
+    // The admin helper (if one was started) is for this job only.
+    crate::elevate::end_session();
     log.write(if cancelled {
         "job cancelled"
     } else {

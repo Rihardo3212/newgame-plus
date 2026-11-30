@@ -190,9 +190,10 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<ProfileAction>,
     },
-    /// Internal: runs an admin job file written by the non-admin app.
+    /// Internal: the admin helper a job starts with UAC; talks to the app
+    /// over the named pipe it is given.
     #[command(hide = true)]
-    RunElevated { job: PathBuf },
+    ElevatedSession { pipe: String, parent: u32 },
 }
 
 #[derive(Subcommand, Debug)]
@@ -344,6 +345,9 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             preview,
             yes,
         } => {
+            eprintln!(
+                "Looking at your hardware… (the first time after Windows is installed this can take a few minutes)"
+            );
             let hw = ngplus_core::hardware::detect()?;
             if install {
                 let apps = ngplus_core::drivers::driver_apps(&ngplus_core::drivers::suggest(&hw));
@@ -489,8 +493,8 @@ pub fn run(command: Command) -> anyhow::Result<ExitCode> {
             run_steps(vec![step], preview, yes, None, "usb")
         }
         Command::Profile { action } => run_profile(action.unwrap_or(ProfileAction::List)),
-        Command::RunElevated { job } => {
-            ngplus_core::elevate::execute_job_file(&job)?;
+        Command::ElevatedSession { pipe, parent } => {
+            ngplus_core::elevate::run_session(&pipe, parent)?;
             Ok(ExitCode::SUCCESS)
         }
     }

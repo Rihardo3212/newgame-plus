@@ -17,6 +17,36 @@ pub fn attach() {
     }
 }
 
+/// Whether the console stderr goes to understands colour codes. Turns them
+/// on in the console if it can; a file or pipe gets plain text.
+pub fn stderr_supports_color() -> bool {
+    use std::io::IsTerminal;
+    if !std::io::stderr().is_terminal() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::{
+            ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE,
+            SetConsoleMode,
+        };
+        // SAFETY: plain calls on the process's own stderr handle; `mode` is
+        // a valid out pointer.
+        #[allow(unsafe_code)]
+        unsafe {
+            let handle = GetStdHandle(STD_ERROR_HANDLE);
+            let mut mode = 0;
+            if GetConsoleMode(handle, &mut mode) == 0 {
+                return false;
+            }
+            mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING != 0
+                || SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
+        }
+    }
+    #[cfg(not(windows))]
+    true
+}
+
 /// Command-line arguments. `--help` and `--version` print to the console,
 /// so attach first when they are present.
 pub fn args_for_clap() -> Vec<std::ffi::OsString> {

@@ -21,6 +21,9 @@ export struct DriverRow {
 
 export global DriversState {
     in-out property <bool> loading;
+    // Still loading after a while (the first PowerShell start after Windows
+    // is installed can take minutes).
+    in-out property <bool> slow;
     in-out property <string> error;
     in-out property <[HwRow]> hardware;
     in-out property <[DriverRow]> suggestions;
@@ -115,7 +118,9 @@ export component DriversScreen inherits VerticalLayout {
     }
 
     if DriversState.loading: BusyLine {
-        text: @tr("Looking at your hardware…");
+        text: DriversState.slow
+            ? @tr("Still looking at your hardware… The first time after Windows is installed this can take a few minutes.")
+            : @tr("Looking at your hardware…");
     }
 
     if DriversState.error != "": Notice {

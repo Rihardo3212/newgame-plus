@@ -211,7 +211,7 @@ fn tweak_row(s: &Debloat, t: &TweakStatus) -> OptRow {
     OptRow {
         id: t.tweak.id.as_str().into(),
         label: t.tweak.name.as_str().into(),
-        detail: detail.into(),
+        detail: super::util::soft_breaks(&detail).into(),
         checked: enabled && s.ticked.contains(&t.tweak.id.to_lowercase()),
         enabled,
         admin: enabled && t.tweak.needs_admin(),

@@ -210,7 +210,6 @@ export component Check inherits Rectangle {
     in property <int> font-weight: 400;
     callback toggled;
 
-    min-height: 28px;
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: root.checked;
@@ -222,10 +221,14 @@ export component Check inherits Rectangle {
         }
     }
 
+    // The 28px minimum goes on the box column, not on the root: a
+    // min-height on the root would replace the layout's own, and a label
+    // that wraps onto two lines would then overlap the row below.
     HorizontalLayout {
         spacing: 10px;
         alignment: start;
         VerticalLayout {
+            min-height: 28px;
             alignment: center;
             Rectangle {
                 width: root.box-size;

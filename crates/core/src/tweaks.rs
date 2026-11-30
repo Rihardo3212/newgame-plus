@@ -854,17 +854,18 @@ impl Step for SettingsRestore {
             journal.save(&self.journal_path)?;
         }
         if !admin.is_empty() {
-            ctx.progress(0.9, "Asking Windows for admin permission…");
+            ctx.progress(0.9, "Applying the settings that need admin…");
             let actions = admin
                 .iter()
                 .map(|t| crate::elevate::Action::ApplyTweak { id: t.id.clone() })
                 .collect();
             match crate::elevate::run_elevated(actions, &self.journal_path) {
                 Ok(result) => {
-                    for r in result.results {
+                    // Results come back in the order they were asked for.
+                    for (t, r) in admin.iter().zip(result.results) {
                         if r.ok {
                             done += 1;
-                            ctx.log(format!("applied {} (admin)", r.action));
+                            ctx.log(format!("applied {} (admin)", t.id));
                         } else {
                             warnings.push(format!("{}: {}", r.action, r.message));
                         }
@@ -1032,16 +1033,21 @@ impl Step for SettingsUndo {
             journal.save(&self.journal_path)?;
         }
         if !admin.is_empty() {
-            ctx.progress(0.9, "Asking Windows for admin permission…");
+            ctx.progress(0.9, "Undoing the settings that need admin…");
             let actions = admin
                 .iter()
                 .map(|id| crate::elevate::Action::UndoTweak { id: id.clone() })
                 .collect();
             match crate::elevate::run_elevated(actions, &self.journal_path) {
                 Ok(result) => {
-                    for r in result.results {
+                    // Results come back in the order they were asked for.
+                    for (id, r) in admin.iter().zip(result.results) {
                         if r.ok {
                             done += 1;
+                            ctx.log(format!("undid {id} (admin)"));
+                            if let Some(t) = find(id) {
+                                restart = restart.max_with(t.restart);
+                            }
                         } else {
                             warnings.push(format!("{}: {}", r.action, r.message));
                         }

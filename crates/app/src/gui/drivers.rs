@@ -62,7 +62,17 @@ fn detect(ui: &AppWindow) {
         return;
     }
     state.set_loading(true);
+    state.set_slow(false);
     state.set_error(SharedString::new());
+    let slow = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_secs(15), move || {
+        if let Some(ui) = slow.upgrade() {
+            let state = ui.global::<DriversState>();
+            if state.get_loading() {
+                state.set_slow(true);
+            }
+        }
+    });
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let result = ngplus_core::hardware::detect().map_err(|e| e.to_string());

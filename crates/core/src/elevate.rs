@@ -1,9 +1,14 @@
-//! Running admin-only actions. NewGame+ runs as the normal user; when some
-//! steps need admin rights it starts itself once more, elevated, with a job
-//! file (`ngplus.exe run-elevated <job.toml>`), waits, and reads the
-//! results back. Windows shows its usual UAC prompt for that.
+//! Running admin-only actions. NewGame+ runs as the normal user; the first
+//! time a job needs admin rights it starts itself once more, elevated
+//! (`ngplus.exe elevated-session <pipe> <pid>`), and Windows shows its usual
+//! UAC prompt. That helper stays for the rest of the job and does the admin
+//! parts of every step, so one job asks once. It talks to the app over a
+//! private named pipe (see [`crate::elevate_pipe`]) and exits when the job
+//! ends.
 
-use std::path::{Path, PathBuf};
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -53,13 +58,11 @@ impl Action {
     }
 }
 
-/// The job file handed to the elevated process.
+/// One request to the elevated helper.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ElevatedJob {
     /// Undo journal of the user who started the job.
     pub journal: PathBuf,
-    /// Where the elevated process writes its results.
-    pub result: PathBuf,
     pub actions: Vec<Action>,
     /// SID of the user who started the job. If Windows elevates a different
     /// account (a standard user typing an admin's password), HKCU in the
@@ -183,51 +186,127 @@ fn perform_as(host: &mut Host, job: &ElevatedJob, other_account: bool) -> Result
     Ok(out)
 }
 
-/// Entry point of `ngplus.exe run-elevated <job.toml>`.
-pub fn execute_job_file(path: &Path) -> Result<()> {
-    let job: ElevatedJob = crate::error::read_toml(path)?;
-    let result = perform(&mut Host::real(), &job)?;
-    crate::error::write_toml(&job.result, &result)
+/// The helper's loop: one JSON request per line in, one JSON result per
+/// line out, until the app closes the pipe.
+pub fn serve(
+    mut reader: impl BufRead,
+    mut writer: impl Write,
+    host: &mut Host,
+    other_account: impl Fn(&ElevatedJob) -> bool,
+) -> Result<()> {
+    let io = |e: std::io::Error| Error::msg(format!("admin helper pipe: {e}"));
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).map_err(io)? == 0 {
+            return Ok(());
+        }
+        let result = match serde_json::from_str::<ElevatedJob>(line.trim()) {
+            Ok(job) => {
+                perform_as(host, &job, other_account(&job)).unwrap_or_else(|e| ElevatedResult {
+                    results: vec![ActionResult {
+                        action: "admin job".into(),
+                        ok: false,
+                        message: e.to_string(),
+                    }],
+                })
+            }
+            Err(e) => ElevatedResult {
+                results: vec![ActionResult {
+                    action: "admin job".into(),
+                    ok: false,
+                    message: format!("unreadable request: {e}"),
+                }],
+            },
+        };
+        let text = serde_json::to_string(&result).map_err(|e| Error::msg(e.to_string()))?;
+        writeln!(writer, "{text}").map_err(io)?;
+        writer.flush().map_err(io)?;
+    }
 }
 
-/// Starts `ngplus.exe run-elevated` with UAC, waits for it, and returns
-/// what it did. Fails if the user says no to the UAC prompt.
-pub fn run_elevated(actions: Vec<Action>, journal: &Path) -> Result<ElevatedResult> {
-    let dir = crate::paths::local_data_dir()
-        .map_err(|e| Error::msg(e.to_string()))?
-        .join("jobs");
-    crate::error::create_dir_all(&dir)?;
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let job_path = dir.join(format!("elevated-{stamp}.toml"));
-    let result_path = dir.join(format!("elevated-{stamp}-result.toml"));
+/// Entry point of `ngplus.exe elevated-session <pipe> <pid>`.
+pub fn run_session(pipe: &str, parent_pid: u32) -> Result<()> {
+    let (reader, writer) = crate::elevate_pipe::connect(pipe, parent_pid)?;
+    let me = current_user_sid();
+    serve(reader, writer, &mut Host::real(), |job| {
+        match (&job.user_sid, &me) {
+            (Some(theirs), Some(me)) => !theirs.eq_ignore_ascii_case(me),
+            _ => false,
+        }
+    })
+}
+
+/// The app's side of one request: sends it and reads the answer.
+fn exchange(
+    reader: &mut impl BufRead,
+    writer: &mut impl Write,
+    job: &ElevatedJob,
+) -> Result<ElevatedResult> {
+    let stopped = |e: std::io::Error| Error::msg(format!("the admin helper stopped ({e})"));
+    let text = serde_json::to_string(job).map_err(|e| Error::msg(e.to_string()))?;
+    writeln!(writer, "{text}").map_err(stopped)?;
+    writer.flush().map_err(stopped)?;
+    let mut line = String::new();
+    if reader.read_line(&mut line).map_err(stopped)? == 0 {
+        return Err(Error::msg("the admin helper stopped"));
+    }
+    serde_json::from_str(line.trim()).map_err(|e| Error::parse("admin helper answer", e))
+}
+
+#[derive(Default)]
+struct Session {
+    helper: Option<crate::elevate_pipe::Helper>,
+    /// The prompt was declined during this job: don't ask again.
+    declined: bool,
+}
+
+static SESSION: Mutex<Session> = Mutex::new(Session {
+    helper: None,
+    declined: false,
+});
+
+/// Ends the job's admin helper (it exits when the pipe closes). The next
+/// job asks again. Called when a job finishes.
+pub fn end_session() {
+    let mut s = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    s.helper = None;
+    s.declined = false;
+}
+
+/// Does the actions with admin rights and returns what happened. The first
+/// call in a job asks Windows for permission (UAC); later calls in the same
+/// job reuse the helper. Fails if the prompt is declined.
+pub fn run_elevated(actions: Vec<Action>, journal: &std::path::Path) -> Result<ElevatedResult> {
     let job = ElevatedJob {
         journal: journal.to_path_buf(),
-        result: result_path.clone(),
         actions,
         user_sid: current_user_sid(),
     };
-    crate::error::write_toml(&job_path, &job)?;
-
-    let exe = std::env::current_exe().map_err(|e| Error::msg(e.to_string()))?;
-    let script = format!(
-        "$p = Start-Process -FilePath {} -ArgumentList @('run-elevated', {}) -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode",
-        crate::process::ps_quote(&exe.to_string_lossy()),
-        crate::process::ps_quote(&format!("\"{}\"", job_path.display())),
-    );
-    let out = crate::process::powershell(&script)?;
-    if !result_path.is_file() {
-        let why = crate::process::first_line(&out.stderr).unwrap_or("");
-        return Err(if why.contains("canceled") || why.contains("cancelled") {
-            Error::msg("Windows didn't get admin permission (the prompt was declined).")
-        } else {
-            Error::msg(format!("the admin step didn't finish. {why}"))
-        });
+    let mut s = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    if s.declined {
+        return Err(Error::msg(crate::elevate_pipe::DECLINED));
     }
-    let result: ElevatedResult = crate::error::read_toml(&result_path)?;
-    // The job files are ours; they're only kept until the result is read.
-    let _ = std::fs::remove_file(&job_path);
-    let _ = std::fs::remove_file(&result_path);
-    Ok(result)
+    if s.helper.is_none() {
+        let exe = std::env::current_exe().map_err(|e| Error::msg(e.to_string()))?;
+        match crate::elevate_pipe::start(&exe) {
+            Ok(h) => s.helper = Some(h),
+            Err(crate::elevate_pipe::StartError::Declined) => {
+                s.declined = true;
+                return Err(Error::msg(crate::elevate_pipe::DECLINED));
+            }
+            Err(crate::elevate_pipe::StartError::Other(e)) => return Err(e),
+        }
+    }
+    let Some(helper) = s.helper.as_mut() else {
+        return Err(Error::msg("the admin helper isn't running"));
+    };
+    let result = exchange(&mut helper.reader, &mut helper.writer, &job);
+    if result.is_err() {
+        // It's gone; the next call starts a new one.
+        s.helper = None;
+    }
+    result
 }
 
 #[cfg(test)]
@@ -239,7 +318,6 @@ mod tests {
     fn job_file_roundtrip() {
         let job = ElevatedJob {
             journal: PathBuf::from(r"C:\j.toml"),
-            result: PathBuf::from(r"C:\r.toml"),
             user_sid: None,
             actions: vec![
                 Action::ApplyTweak { id: "a".into() },
@@ -256,7 +334,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let job = ElevatedJob {
             journal: dir.path().join("j.toml"),
-            result: dir.path().join("r.toml"),
             user_sid: None,
             actions: vec![
                 Action::ApplyTweak {
@@ -289,6 +366,43 @@ mod tests {
     }
 
     #[test]
+    fn helper_answers_each_request_over_a_pipe() {
+        let dir = tempfile::tempdir().unwrap();
+        let (req_r, mut req_w) = std::io::pipe().unwrap();
+        let (mut ans_r, ans_w) = std::io::pipe().unwrap();
+        let helper = std::thread::spawn(move || {
+            let mut host = Host::fake();
+            serve(std::io::BufReader::new(req_r), ans_w, &mut host, |_| false).unwrap();
+        });
+        let mut reader = std::io::BufReader::new(&mut ans_r);
+        let job = |id: &str| ElevatedJob {
+            journal: dir.path().join("j.toml"),
+            user_sid: None,
+            actions: vec![Action::ApplyTweak { id: id.into() }],
+        };
+        // Two requests on one helper: one prompt per job.
+        let first = exchange(&mut reader, &mut req_w, &job("taskbar_left")).unwrap();
+        assert!(first.results[0].ok, "{first:?}");
+        let second = exchange(&mut reader, &mut req_w, &job("nope")).unwrap();
+        assert!(!second.results[0].ok);
+        // A broken request gets an answer, not a dead helper.
+        writeln!(req_w, "not json").unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert!(line.contains("unreadable request"), "{line}");
+        // Closing the pipe ends the helper.
+        drop(req_w);
+        helper.join().unwrap();
+        assert_eq!(
+            Journal::load(&dir.path().join("j.toml"))
+                .unwrap()
+                .applied
+                .len(),
+            1
+        );
+    }
+
+    #[test]
     fn whoami_sid_is_parsed() {
         assert_eq!(
             parse_whoami_sid("\"desktop-1\\\\tester\",\"S-1-5-21-1-2-3-1001\"\r\n").as_deref(),
@@ -303,7 +417,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let job = ElevatedJob {
             journal: dir.path().join("j.toml"),
-            result: dir.path().join("r.toml"),
             user_sid: Some("S-1-5-21-1-2-3-1001".into()),
             actions: vec![
                 // HKCU policy: the user's own account.
@@ -360,7 +473,6 @@ mod tests {
         host.health = Box::new(sys);
         let job = ElevatedJob {
             journal: dir.path().join("j.toml"),
-            result: dir.path().join("r.toml"),
             user_sid: None,
             actions: vec![
                 Action::HealthFix {
@@ -385,7 +497,7 @@ mod tests {
                 },
             ],
         };
-        // The job file survives TOML.
+        // A request survives serialising.
         let text = toml::to_string(&job).unwrap();
         assert_eq!(toml::from_str::<ElevatedJob>(&text).unwrap(), job);
 
