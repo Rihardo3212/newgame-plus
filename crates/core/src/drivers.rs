@@ -68,6 +68,8 @@ struct Maker {
 pub struct DriverCatalog {
     #[serde(default)]
     placeholder_models: Vec<String>,
+    #[serde(default)]
+    virtual_models: Vec<String>,
     windows_update: Link,
     #[serde(default)]
     gpu: Vec<GpuRule>,
@@ -128,6 +130,13 @@ impl DriverCatalog {
                 .placeholder_models
                 .iter()
                 .any(|p| p.eq_ignore_ascii_case(model))
+    }
+
+    fn is_virtual(&self, model: &str) -> bool {
+        let model = model.trim().to_lowercase();
+        self.virtual_models
+            .iter()
+            .any(|v| model.starts_with(&v.to_lowercase()))
     }
 }
 
@@ -267,6 +276,11 @@ fn suggest_with(cat: &DriverCatalog, hw: &Hardware) -> Vec<Suggestion> {
             urgent: false,
             app: rule.link.saved_app(),
         });
+    }
+
+    // A virtual machine: no maker drivers to get.
+    if cat.is_virtual(&hw.pc_model) {
+        return out;
     }
 
     // A brand-name PC or laptop: its maker's page, with the model to search.
@@ -622,6 +636,37 @@ app_source = "web"
         let list = suggest(&hw);
         assert_eq!(list[1].component, Component::Pc);
         assert!(list[1].detail.contains("XPS 8960"));
+    }
+
+    #[test]
+    fn virtual_machines_get_no_maker_page() {
+        // What Hyper-V reports; "Microsoft Corporation" is also Surface.
+        let hw = Hardware {
+            cpu: "AMD Example".into(),
+            cpu_maker: "AuthenticAMD".into(),
+            board_maker: "Microsoft Corporation".into(),
+            board_model: "Virtual Machine".into(),
+            pc_maker: "Microsoft Corporation".into(),
+            pc_model: "Virtual Machine".into(),
+            ..Default::default()
+        };
+        let list = suggest(&hw);
+        let titles: Vec<&str> = list.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(
+            list.iter()
+                .all(|s| !matches!(s.component, Component::Pc | Component::Motherboard))
+        );
+        // A real Surface still gets its page.
+        let surface = Hardware {
+            pc_model: "Surface Laptop 7".into(),
+            ..hw
+        };
+        assert!(
+            suggest(&surface)
+                .iter()
+                .any(|s| s.component == Component::Pc)
+        );
     }
 
     #[test]

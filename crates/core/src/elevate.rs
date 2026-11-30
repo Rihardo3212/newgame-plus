@@ -61,6 +61,29 @@ pub struct ElevatedJob {
     /// Where the elevated process writes its results.
     pub result: PathBuf,
     pub actions: Vec<Action>,
+    /// SID of the user who started the job. If Windows elevates a different
+    /// account (a standard user typing an admin's password), HKCU in the
+    /// elevated process is that admin's, so settings for the user's own
+    /// account are refused instead of landing in the wrong account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_sid: Option<String>,
+}
+
+const OTHER_ACCOUNT: &str = "Windows gave admin rights to a different account, so this setting \
+     for your account wasn't changed. Run NewGame+ from an account that is an administrator.";
+
+/// The SID of the account this process runs as.
+pub fn current_user_sid() -> Option<String> {
+    let mut cmd = crate::process::command("whoami");
+    cmd.args(["/user", "/fo", "csv", "/nh"]);
+    let out = crate::process::run(cmd).ok()?;
+    parse_whoami_sid(&out.stdout)
+}
+
+fn parse_whoami_sid(csv: &str) -> Option<String> {
+    // "desktop\\name","S-1-5-21-..."
+    let sid = csv.trim().rsplit(',').next()?.trim().trim_matches('"');
+    sid.starts_with("S-1-").then(|| sid.to_string())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,14 +111,35 @@ pub fn is_elevated() -> bool {
 /// Does the actions. Used by the elevated process, and by tests with a fake
 /// registry.
 pub fn perform(host: &mut Host, job: &ElevatedJob) -> Result<ElevatedResult> {
+    let other_account = match &job.user_sid {
+        Some(sid) => current_user_sid().is_some_and(|me| !me.eq_ignore_ascii_case(sid)),
+        None => false,
+    };
+    perform_as(host, job, other_account)
+}
+
+/// [`perform`], told whether the elevated account differs from the user's.
+fn perform_as(host: &mut Host, job: &ElevatedJob, other_account: bool) -> Result<ElevatedResult> {
     let mut journal = Journal::load(&job.journal)?;
     let mut out = ElevatedResult::default();
     for action in &job.actions {
         let result: Result<String> = match action {
             Action::ApplyTweak { id } => match tweaks::find(id) {
+                Some(t) if other_account && t.touches_current_user() => {
+                    Err(Error::msg(OTHER_ACCOUNT))
+                }
                 Some(t) => tweaks::apply(host, &mut journal, t).map(|_| String::new()),
                 None => Err(Error::msg(format!("unknown setting {id}"))),
             },
+            Action::UndoTweak { id }
+                if other_account
+                    && journal
+                        .applied
+                        .iter()
+                        .any(|a| &a.id == id && a.touches_current_user()) =>
+            {
+                Err(Error::msg(OTHER_ACCOUNT))
+            }
             Action::UndoTweak { id } => tweaks::undo(host, &mut journal, id).and_then(|found| {
                 if found {
                     Ok(String::new())
@@ -160,6 +204,7 @@ pub fn run_elevated(actions: Vec<Action>, journal: &Path) -> Result<ElevatedResu
         journal: journal.to_path_buf(),
         result: result_path.clone(),
         actions,
+        user_sid: current_user_sid(),
     };
     crate::error::write_toml(&job_path, &job)?;
 
@@ -195,6 +240,7 @@ mod tests {
         let job = ElevatedJob {
             journal: PathBuf::from(r"C:\j.toml"),
             result: PathBuf::from(r"C:\r.toml"),
+            user_sid: None,
             actions: vec![
                 Action::ApplyTweak { id: "a".into() },
                 Action::UndoTweak { id: "b".into() },
@@ -211,6 +257,7 @@ mod tests {
         let job = ElevatedJob {
             journal: dir.path().join("j.toml"),
             result: dir.path().join("r.toml"),
+            user_sid: None,
             actions: vec![
                 Action::ApplyTweak {
                     id: "taskbar_left".into(),
@@ -242,6 +289,65 @@ mod tests {
     }
 
     #[test]
+    fn whoami_sid_is_parsed() {
+        assert_eq!(
+            parse_whoami_sid("\"desktop-1\\\\tester\",\"S-1-5-21-1-2-3-1001\"\r\n").as_deref(),
+            Some("S-1-5-21-1-2-3-1001")
+        );
+        assert_eq!(parse_whoami_sid(""), None);
+        assert_eq!(parse_whoami_sid("ERROR: something"), None);
+    }
+
+    #[test]
+    fn another_admin_account_gets_no_settings_for_the_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let job = ElevatedJob {
+            journal: dir.path().join("j.toml"),
+            result: dir.path().join("r.toml"),
+            user_sid: Some("S-1-5-21-1-2-3-1001".into()),
+            actions: vec![
+                // HKCU policy: the user's own account.
+                Action::ApplyTweak {
+                    id: "tailored_experiences_off".into(),
+                },
+                // HKLM: the same for every account.
+                Action::ApplyTweak {
+                    id: "telemetry_required".into(),
+                },
+            ],
+        };
+        let mut host = Host::fake();
+        let result = perform_as(&mut host, &job, true).unwrap();
+        let ok: Vec<bool> = result.results.iter().map(|r| r.ok).collect();
+        assert_eq!(ok, [false, true], "{result:?}");
+        assert!(result.results[0].message.contains("different account"));
+        assert_eq!(
+            host.fake_reg()
+                .get(
+                    Hive::CurrentUser,
+                    r"Software\Policies\Microsoft\Windows\CloudContent",
+                    "DisableTailoredExperiencesWithDiagnosticData"
+                )
+                .unwrap(),
+            None::<RegData>
+        );
+
+        // The same account: applied, and undone the same way.
+        let result = perform_as(&mut host, &job, false).unwrap();
+        assert!(result.results[0].ok, "{result:?}");
+        let undo = ElevatedJob {
+            actions: vec![Action::UndoTweak {
+                id: "tailored_experiences_off".into(),
+            }],
+            ..job.clone()
+        };
+        let result = perform_as(&mut host, &undo, true).unwrap();
+        assert!(!result.results[0].ok, "{result:?}");
+        let result = perform_as(&mut host, &undo, false).unwrap();
+        assert!(result.results[0].ok, "{result:?}");
+    }
+
+    #[test]
     fn health_actions_check_input_and_return_undo() {
         use crate::health::{FakeHealthSys, Fix, Undo};
         use crate::host::StartMode;
@@ -255,6 +361,7 @@ mod tests {
         let job = ElevatedJob {
             journal: dir.path().join("j.toml"),
             result: dir.path().join("r.toml"),
+            user_sid: None,
             actions: vec![
                 Action::HealthFix {
                     fix: Fix::ServiceManual {

@@ -7,6 +7,21 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+### Fixed
+- **Debloat & Optimize**: *No tailored experiences* and *Turn off Recall
+  snapshots* (and *No search box suggestions* in Settings) failed with
+  "Access is denied" on a normal account. They are policies in your own
+  part of the registry, which Windows only lets admins change, so they now
+  go through the admin prompt like the others. If someone else's admin
+  account answers the prompt, they are refused instead of being set for
+  that account. Found by testing on a fresh Windows 11 install in a VM.
+- **Undo** of removed apps right after a fresh install: when winget isn't
+  there yet, the preview says so and nothing is taken off the list, so a
+  later undo can still put the apps back.
+- **Drivers**: a virtual machine was shown as a Microsoft Surface and got
+  the Surface driver page. Virtual machines (Hyper-V, VMware, VirtualBox,
+  KVM, QEMU) now get no PC or motherboard page.
+
 ## [0.11.1] - 2026-11-30
 
 ### Fixed

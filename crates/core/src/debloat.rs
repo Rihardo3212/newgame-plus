@@ -153,6 +153,10 @@ pub trait Appx: Send {
     fn remove_provisioned(&mut self, package: &str) -> Result<bool>;
     /// Installs a Store app with winget.
     fn reinstall(&mut self, store_id: &str, cancel: &AtomicBool) -> Result<()>;
+    /// winget is there, so [`Appx::reinstall`] can work.
+    fn can_reinstall(&self) -> bool {
+        true
+    }
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         None
     }
@@ -191,6 +195,10 @@ impl Appx for WinAppx {
             process::ps_quote(package)
         ))?;
         Ok(out.stdout.contains("removed"))
+    }
+
+    fn can_reinstall(&self) -> bool {
+        crate::apps::winget_version().is_ok()
     }
 
     fn reinstall(&mut self, store_id: &str, cancel: &AtomicBool) -> Result<()> {
@@ -236,6 +244,8 @@ pub struct FakeAppx {
     pub provisioned: Vec<String>,
     /// Store IDs "installed" by [`Appx::reinstall`].
     pub reinstalled: Vec<String>,
+    /// Acts as if winget were missing.
+    pub no_winget: bool,
 }
 
 impl FakeAppx {
@@ -270,6 +280,9 @@ impl Appx for FakeAppx {
         self.provisioned
             .retain(|p| !p.eq_ignore_ascii_case(package));
         Ok(before != self.provisioned.len())
+    }
+    fn can_reinstall(&self) -> bool {
+        !self.no_winget
     }
     fn reinstall(&mut self, store_id: &str, _cancel: &AtomicBool) -> Result<()> {
         self.reinstalled.push(store_id.into());
@@ -533,6 +546,11 @@ impl Step for RemoveApps {
 // ---------------------------------------------------------------------------
 // Reinstall (undo) step
 
+/// Right after Windows is installed, App Installer (winget) can take a while
+/// to show up; until then nothing can be reinstalled.
+const NO_WINGET: &str = "winget isn't ready yet. Update App Installer from the Microsoft Store \
+     (or wait a few minutes after a fresh install), then undo again; the apps stay on the list.";
+
 /// Puts removed apps back from the Microsoft Store.
 pub struct ReinstallApps {
     /// `None`: everything in the journal.
@@ -614,6 +632,12 @@ impl Step for ReinstallApps {
             ));
         }
         let n = plan.iter().filter(|r| r.store_id.is_some()).count();
+        if n > 0 && !self.appx.can_reinstall() {
+            items.insert(
+                0,
+                PreviewItem::new(ItemKind::Warning, "winget is missing", NO_WINGET),
+            );
+        }
         Ok(Preview {
             summary: format!("Reinstall {}", plural(n, "app")),
             items,
@@ -626,6 +650,13 @@ impl Step for ReinstallApps {
         let total = plan.len().max(1);
         let mut done = 0;
         let mut report = StepReport::default();
+        let winget = plan.iter().all(|r| r.store_id.is_none()) || self.appx.can_reinstall();
+        if !winget {
+            ctx.log("winget is missing; nothing reinstalled");
+            report.warnings.push(NO_WINGET.into());
+            report.summary = "0 apps reinstalled".into();
+            return Ok(report);
+        }
         for (i, r) in plan.iter().enumerate() {
             ctx.check_cancelled()?;
             ctx.progress(i as f32 / total as f32, format!("Reinstalling {}…", r.name));
@@ -781,6 +812,21 @@ apps = ["Microsoft.WindowsStore"]
         assert!(fake(step.appx()).installed.is_empty());
         let saved = AppsJournal::load(&journal).unwrap();
         assert_eq!(saved.removed.len(), 2);
+
+        // Without winget: a warning, nothing reinstalled, the list is kept.
+        let no_winget = FakeAppx {
+            no_winget: true,
+            ..FakeAppx::default()
+        };
+        let mut undo = ReinstallApps::with(None, Box::new(no_winget), journal.clone());
+        let preview = undo.preview().unwrap();
+        assert_eq!(preview.items[0].kind, ItemKind::Warning);
+        let report = ctx_run(&mut undo);
+        assert_eq!(report.summary, "0 apps reinstalled");
+        assert!(report.warnings[0].contains("winget"));
+        assert!(fake(undo.appx()).reinstalled.is_empty());
+        let kept = AppsJournal::load(&journal).unwrap();
+        assert_eq!(kept.removed.len(), 2, "nothing is taken off the list");
 
         let mut undo = ReinstallApps::with(None, Box::new(FakeAppx::default()), journal.clone());
         let preview = undo.preview().unwrap();

@@ -36,12 +36,16 @@ A Hyper-V VM is the easiest way.
    `Get-AppxProvisionedPackage -Online | Select DisplayName`.
 3. Open **Debloat & Optimize**, pick **Recommended**, **Preview**, then
    apply. The removable apps that are installed (News, Weather, Solitaire,
-   Clipchamp ...) are listed; Windows asks for admin permission once.
+   Clipchamp ...) are listed. Windows asks for admin permission up to
+   three times: for the restore point, for removing the apps for new
+   users, and for the settings.
 4. Check that they are gone for this user and for new users (run both
    commands from step 2 again), and that the Store, App Installer and
    Windows Security are still there.
 5. **Undo all**: the removed apps come back from the Store with winget.
-   This needs the network and can take a few minutes.
+   This needs the network and can take a few minutes (the first app took
+   about 8 minutes on a fresh install). Right after setup, winget can be
+   missing for a while; the undo preview then says so.
 6. Revert to the **fresh** checkpoint.
 
 The command line does the same:

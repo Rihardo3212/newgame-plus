@@ -24,6 +24,18 @@ impl Hive {
     }
 }
 
+/// Writing this key needs admin rights: all of HKLM, and the user's own
+/// `Software\Policies`, which Windows only lets admins write (a normal,
+/// non-elevated process gets "Access is denied" there).
+pub fn key_needs_admin(hive: Hive, key: &str) -> bool {
+    hive.needs_admin()
+        || key
+            .trim_start_matches('\\')
+            .to_ascii_lowercase()
+            .strip_prefix(r"software\policies")
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+}
+
 impl fmt::Display for Hive {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -277,6 +289,21 @@ impl Registry for FakeRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn user_policies_need_admin() {
+        assert!(key_needs_admin(Hive::LocalMachine, r"Software\Example"));
+        assert!(key_needs_admin(
+            Hive::CurrentUser,
+            r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI"
+        ));
+        assert!(key_needs_admin(Hive::CurrentUser, r"\Software\Policies\X"));
+        assert!(!key_needs_admin(
+            Hive::CurrentUser,
+            r"Software\Microsoft\Windows\CurrentVersion\Run"
+        ));
+        assert!(!key_needs_admin(Hive::CurrentUser, r"Software\PoliciesX"));
+    }
 
     #[test]
     fn fake_is_case_insensitive() {

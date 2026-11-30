@@ -165,10 +165,18 @@ impl Tweak {
 
     pub fn needs_admin(&self) -> bool {
         match self.kind {
-            TweakKind::Registry => self.values.iter().any(|v| v.hive.needs_admin()),
+            TweakKind::Registry => self
+                .values
+                .iter()
+                .any(|v| crate::registry::key_needs_admin(v.hive, &v.key)),
             TweakKind::Power => false,
             TweakKind::Service => true,
         }
+    }
+
+    /// Applying it writes to the user's own registry (HKCU).
+    pub fn touches_current_user(&self) -> bool {
+        self.kind == TweakKind::Registry && self.values.iter().any(|v| v.hive == Hive::CurrentUser)
     }
 
     fn plan_guid(&self) -> &str {
@@ -385,7 +393,15 @@ pub struct PreviousService {
 impl AppliedTweak {
     /// Undoing it needs admin rights.
     pub fn needs_admin(&self) -> bool {
-        self.previous.iter().any(|p| p.hive.needs_admin()) || self.previous_service.is_some()
+        self.previous
+            .iter()
+            .any(|p| crate::registry::key_needs_admin(p.hive, &p.key))
+            || self.previous_service.is_some()
+    }
+
+    /// Undoing it writes to the user's own registry (HKCU).
+    pub fn touches_current_user(&self) -> bool {
+        self.previous.iter().any(|p| p.hive == Hive::CurrentUser)
     }
 }
 

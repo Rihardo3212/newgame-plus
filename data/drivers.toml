@@ -18,6 +18,18 @@ placeholder_models = [
   "System Version",
 ]
 
+# Model names of virtual machines (start of the name). A VM has no maker
+# drivers to get, so no PC or motherboard page is shown. Hyper-V reports
+# "Microsoft Corporation" / "Virtual Machine", which would otherwise look
+# like a Surface.
+virtual_models = [
+  "Virtual Machine",
+  "VMware",
+  "VirtualBox",
+  "KVM",
+  "QEMU",
+]
+
 [windows_update]
 title = "Windows Update"
 url = "ms-settings:windowsupdate"
