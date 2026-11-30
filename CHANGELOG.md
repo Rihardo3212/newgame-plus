@@ -7,6 +7,8 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-11-30
+
 ### Fixed
 - **Debloat & Optimize**: *No tailored experiences* and *Turn off Recall
   snapshots* (and *No search box suggestions* in Settings) failed with
@@ -309,7 +311,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.9.0...v0.10.0
