@@ -15,7 +15,7 @@ use ngplus_core::paths::{contract_env, format_bytes};
 use ngplus_core::plan::{FinishBackup, Part};
 use ngplus_core::profile::{FolderSpec, Profile};
 use ngplus_core::saves::SavesBackup;
-use ngplus_core::settings::Settings;
+use ngplus_core::settings::{LeftOut, Settings};
 use ngplus_core::system::Drive;
 use ngplus_core::tweaks::SettingsBackup;
 use slint::{ComponentHandle, SharedString};
@@ -71,6 +71,14 @@ struct Before {
     settings_step: Slot<SettingsBackup>,
     settings_preview: PreviewResult,
     settings_names: Vec<String>,
+    /// What can be ticked in each card: (id, name) for apps and settings,
+    /// (name, size) for game saves.
+    apps_choices: Vec<(String, String)>,
+    settings_choices: Vec<(String, String)>,
+    /// Items the user unticked (kept in settings).
+    left_out: LeftOut,
+    /// Which cards show their list, in CARDS order.
+    open: [bool; 4],
     folders: Vec<FolderChoice>,
     /// (files, bytes) per folder key; `None` = the folder doesn't exist.
     /// Missing key = still counting.
@@ -89,8 +97,10 @@ struct Before {
 #[derive(Clone)]
 struct SavesInfo {
     has_ludusavi: bool,
-    names: Vec<String>,
-    bytes: u64,
+    /// (name, size) of every game found.
+    games: Vec<(String, String)>,
+    /// (name, bytes) for the totals.
+    sizes: Vec<(String, u64)>,
 }
 
 thread_local! {
@@ -110,6 +120,10 @@ thread_local! {
         settings_step: Arc::new(Mutex::new(None)),
         settings_preview: None,
         settings_names: Vec::new(),
+        apps_choices: Vec::new(),
+        settings_choices: Vec::new(),
+        left_out: LeftOut::default(),
+        open: [false; 4],
         folders: Vec::new(),
         folder_info: HashMap::new(),
         folder_message: String::new(),
@@ -190,6 +204,25 @@ pub fn init(ui: &AppWindow) {
     });
 
     let weak = ui.as_weak();
+    state.on_toggle_item(move |key, index| {
+        if let Some(ui) = weak.upgrade() {
+            toggle_item(&ui, key.as_str(), index as usize);
+        }
+    });
+
+    let weak = ui.as_weak();
+    state.on_set_open(move |key, open| {
+        if let Some(ui) = weak.upgrade() {
+            with(|s| {
+                if let Some(i) = CARDS.iter().position(|(p, _)| p.key() == key.as_str()) {
+                    s.open[i] = open;
+                }
+            });
+            render(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
     state.on_make_preview(move || {
         if let Some(ui) = weak.upgrade() {
             make_preview(&ui);
@@ -234,6 +267,7 @@ pub fn on_enter(ui: &AppWindow) {
     let settings = Settings::load();
     with(|s| {
         s.profile = settings.load_profile();
+        s.left_out = settings.left_out.clone();
         load_folders(s, &settings);
     });
     refresh_drives(ui);
@@ -276,6 +310,147 @@ fn save_extra_folders() {
             tracing::warn!(%e, "could not save added folders");
         }
     }
+}
+
+/// Adds `id` to `list` or takes it out again.
+fn flip(list: &mut Vec<String>, id: &str) {
+    match list.iter().position(|x| x.eq_ignore_ascii_case(id)) {
+        Some(i) => {
+            list.remove(i);
+        }
+        None => list.push(id.to_string()),
+    }
+}
+
+fn is_in(list: &[String], id: &str) -> bool {
+    list.iter().any(|x| x.eq_ignore_ascii_case(id))
+}
+
+/// Ticks or unticks one app, game save or setting, remembers it, and
+/// updates that card's preview (the scan is kept, so this is quick).
+fn toggle_item(ui: &AppWindow, key: &str, index: usize) {
+    let left_out = with(|s| {
+        match key {
+            "apps" => {
+                let (id, _) = s.apps_choices.get(index)?.clone();
+                flip(&mut s.left_out.apps, &id);
+            }
+            "saves" => {
+                let (name, _) = s.saves_info.as_ref()?.games.get(index)?.clone();
+                flip(&mut s.left_out.saves, &name);
+            }
+            "settings" => {
+                let (id, _) = s.settings_choices.get(index)?.clone();
+                flip(&mut s.left_out.settings, &id);
+            }
+            _ => return None,
+        }
+        refresh_previews(s);
+        Some(s.left_out.clone())
+    });
+    if let Some(left_out) = left_out {
+        let mut settings = Settings::load();
+        if settings.left_out != left_out {
+            settings.left_out = left_out;
+            if let Err(e) = settings.save() {
+                tracing::warn!(%e, "could not remember what was left out");
+            }
+        }
+    }
+    render(ui);
+}
+
+/// Hands the left-out lists to the scanned steps and redoes their previews.
+fn refresh_previews(s: &mut Before) {
+    if let Some(step) = s
+        .apps_step
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()
+    {
+        step.set_left_out(s.left_out.apps.clone());
+        s.apps_preview = Some(step.preview().map_err(|e| e.to_string()));
+    }
+    if let Some(step) = s
+        .saves_step
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()
+    {
+        step.set_left_out(s.left_out.saves.clone());
+        s.saves_preview = Some(step.preview().map_err(|e| e.to_string()));
+    }
+    if let Some(step) = s
+        .settings_step
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_mut()
+    {
+        step.set_left_out(s.left_out.settings.clone());
+        s.settings_preview = Some(step.preview().map_err(|e| e.to_string()));
+    }
+}
+
+fn apps_rows(s: &Before) -> Vec<CheckRow> {
+    s.apps_choices
+        .iter()
+        .map(|(id, name)| {
+            let out = is_in(&s.left_out.apps, id);
+            check_row(id, name, if out { "won't be reinstalled" } else { "" }, out)
+        })
+        .collect()
+}
+
+fn saves_rows(s: &Before) -> Vec<CheckRow> {
+    let games = s.saves_info.as_ref().map(|i| i.games.as_slice());
+    games
+        .unwrap_or_default()
+        .iter()
+        .map(|(name, size)| {
+            let out = is_in(&s.left_out.saves, name);
+            let detail = if out {
+                "this save is lost in the reset"
+            } else {
+                size.as_str()
+            };
+            check_row(name, name, detail, out)
+        })
+        .collect()
+}
+
+fn settings_rows(s: &Before) -> Vec<CheckRow> {
+    s.settings_choices
+        .iter()
+        .map(|(id, name)| {
+            let out = is_in(&s.left_out.settings, id);
+            check_row(
+                id,
+                name,
+                if out { "stays off after the reset" } else { "" },
+                out,
+            )
+        })
+        .collect()
+}
+
+fn check_row(id: &str, label: &str, detail: &str, left_out: bool) -> CheckRow {
+    CheckRow {
+        id: id.into(),
+        label: label.into(),
+        detail: detail.into(),
+        checked: !left_out,
+        enabled: true,
+        warn: left_out,
+    }
+}
+
+/// Adds "N left out …" to a card's warning line.
+fn add_warn(c: &mut crate::CategoryCard, text: String) {
+    c.warn = if c.warn.is_empty() {
+        text.into()
+    } else {
+        format!("{} · {text}", c.warn).into()
+    };
 }
 
 fn refresh_drives(ui: &AppWindow) {
@@ -383,9 +558,10 @@ fn scan(ui: &AppWindow) {
             saves.then(|| s.saves_step.clone()),
             s.settings_step.clone(),
             s.launchers_step.clone(),
+            s.left_out.clone(),
         ))
     });
-    let Some((skip, apps_slot, saves_slot, settings_slot, launchers_slot)) = start else {
+    let Some((skip, apps_slot, saves_slot, settings_slot, launchers_slot, left_out)) = start else {
         scan_folder_sizes(ui);
         return;
     };
@@ -393,25 +569,34 @@ fn scan(ui: &AppWindow) {
 
     // The backup folder is set when the user starts; any path works for scanning.
     let weak = ui.as_weak();
+    let left_apps = left_out.apps.clone();
     std::thread::spawn(move || {
         let mut step = AppsBackup::new(BackupDir::new("."), skip);
+        step.set_left_out(left_apps);
         let preview = step.preview().map_err(|e| e.to_string());
+        let choices = step.choices();
         put(&apps_slot, step);
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            with(|s| s.apps_preview = Some(preview));
+            with(|s| {
+                s.apps_preview = Some(preview);
+                s.apps_choices = choices;
+            });
             scan_done(&ui);
         });
     });
 
     if let Some(slot) = saves_slot {
         let weak = ui.as_weak();
+        let left_saves = left_out.saves.clone();
         std::thread::spawn(move || {
             let mut step = SavesBackup::new(BackupDir::new("."));
+            step.set_left_out(left_saves);
             let preview = step.preview().map_err(|e| e.to_string());
+            let active = || step.scan().into_iter().flat_map(|s| s.active());
             let info = SavesInfo {
                 has_ludusavi: step.has_ludusavi(),
-                names: step.scan().map(|s| s.names()).unwrap_or_default(),
-                bytes: step.scan().map(|s| s.total_bytes()).unwrap_or(0),
+                games: active().map(|g| (g.name.clone(), g.describe())).collect(),
+                sizes: active().map(|g| (g.name.clone(), g.bytes)).collect(),
             };
             put(&slot, step);
             let _ = weak.upgrade_in_event_loop(move |ui| {
@@ -460,15 +645,19 @@ fn scan(ui: &AppWindow) {
     });
 
     let weak = ui.as_weak();
+    let left_settings = left_out.settings;
     std::thread::spawn(move || {
         let mut step = SettingsBackup::new(BackupDir::new("."));
+        step.set_left_out(left_settings);
         let preview = step.preview().map_err(|e| e.to_string());
         let names = step.found_names();
+        let choices = step.choices();
         put(&settings_slot, step);
         let _ = weak.upgrade_in_event_loop(move |ui| {
             with(|s| {
                 s.settings_preview = Some(preview);
                 s.settings_names = names;
+                s.settings_choices = choices;
             });
             scan_done(&ui);
         });
@@ -632,11 +821,34 @@ fn saves_only_card(c: &mut crate::CategoryCard, s: &Before) {
                 .into();
         }
         (Some(Ok(_)), Some(info)) => {
-            c.count = format!("{} found", info.names.len()).into();
-            let (chips, more) = chips(&info.names, 4);
+            let chosen: Vec<&(String, u64)> = info
+                .sizes
+                .iter()
+                .filter(|(name, _)| !is_in(&s.left_out.saves, name))
+                .collect();
+            let names: Vec<String> = chosen.iter().map(|(n, _)| n.clone()).collect();
+            let left = info.sizes.len() - chosen.len();
+            c.count = if left > 0 {
+                format!("{} of {}", chosen.len(), info.sizes.len())
+            } else {
+                format!("{} found", info.sizes.len())
+            }
+            .into();
+            let (chips, more) = chips(&names, 4);
             c.chips = chips;
             c.more = more;
-            c.note = format!("{} · found by Ludusavi", format_bytes(info.bytes)).into();
+            let bytes: u64 = chosen.iter().map(|(_, b)| b).sum();
+            c.note = format!("{} · found by Ludusavi", format_bytes(bytes)).into();
+            c.can_open = !info.sizes.is_empty();
+            if left > 0 {
+                add_warn(
+                    c,
+                    format!(
+                        "{} left out: lost in the reset unless the game keeps it online",
+                        plural(left, "save")
+                    ),
+                );
+            }
         }
         _ => c.busy = true,
     }
@@ -646,22 +858,49 @@ fn apps_card(c: &mut crate::CategoryCard, s: &Before) {
     match &s.apps_preview {
         None => c.busy = true,
         Some(Ok(p)) => {
+            use ngplus_core::job::ItemKind;
             let names: Vec<String> = p
                 .items
                 .iter()
-                .filter(|i| i.kind == ngplus_core::job::ItemKind::Add)
+                .filter(|i| i.kind == ItemKind::Add)
                 .map(|i| i.label.clone())
                 .collect();
-            let manual = p.items.len() - names.len();
-            c.count = format!("{} found", names.len() + manual).into();
+            let manual = p
+                .items
+                .iter()
+                .filter(|i| i.kind == ItemKind::Manual)
+                .count();
+            let left = p
+                .items
+                .iter()
+                .filter(|i| i.kind == ItemKind::Warning)
+                .count();
+            c.count = if left > 0 {
+                format!(
+                    "{} of {}",
+                    names.len() + manual,
+                    names.len() + manual + left
+                )
+            } else {
+                format!("{} found", names.len() + manual)
+            }
+            .into();
             let (chips, more) = chips(&names, 4);
             c.chips = chips;
             c.more = more;
+            c.can_open = !s.apps_choices.is_empty();
+            c.note = format!("{} via winget", names.len()).into();
             if manual > 0 {
-                c.note = format!("{} via winget · ", names.len()).into();
                 c.warn = format!("{manual} need a manual install").into();
-            } else {
-                c.note = format!("{} via winget", names.len()).into();
+            }
+            if left > 0 {
+                add_warn(
+                    c,
+                    format!(
+                        "{} left out: not reinstalled after the reset",
+                        plural(left, "app")
+                    ),
+                );
             }
         }
         Some(Err(e)) => c.error = e.as_str().into(),
@@ -697,6 +936,17 @@ fn folders_card(c: &mut crate::CategoryCard, s: &Before) {
         c.note = format!("{} · {}", format_bytes(bytes), plural(files, "file")).into();
     }
     c.warn = s.folder_message.as_str().into();
+    let left = s
+        .folders
+        .iter()
+        .filter(|f| !f.checked && matches!(s.folder_info.get(&f.key()), Some(Some(_))))
+        .count();
+    if left > 0 {
+        add_warn(
+            c,
+            format!("{} left out: wiped in the reset", plural(left, "folder")),
+        );
+    }
 }
 
 fn folder_rows(s: &Before) -> Vec<CheckRow> {
@@ -710,12 +960,19 @@ fn folder_rows(s: &Before) -> Vec<CheckRow> {
                 Some(Some((n, b))) => format!("{} · {}", format_bytes(*b), plural(*n, "file")),
             };
             let exists = !matches!(info, Some(None));
+            let left_out = exists && !f.checked;
+            let detail = if left_out {
+                "not backed up; wiped in the reset".to_string()
+            } else {
+                detail
+            };
             CheckRow {
                 id: f.key().into(),
                 label: f.spec.name.as_str().into(),
                 detail: detail.into(),
                 checked: f.checked && exists,
                 enabled: exists,
+                warn: left_out,
             }
         })
         .collect()
@@ -726,11 +983,31 @@ fn settings_card(c: &mut crate::CategoryCard, s: &Before) {
         None => c.busy = true,
         Some(Err(e)) => c.error = e.as_str().into(),
         Some(Ok(_)) => {
-            let names = &s.settings_names;
-            c.count = format!("{} found", names.len()).into();
-            let (chips, more) = chips(names, 4);
+            let all = &s.settings_names;
+            let names: Vec<String> = s
+                .settings_choices
+                .iter()
+                .filter(|(id, _)| !is_in(&s.left_out.settings, id))
+                .map(|(_, name)| name.clone())
+                .collect();
+            let left = s.settings_choices.len() - names.len();
+            c.count = if left > 0 {
+                format!("{} of {}", names.len(), all.len())
+            } else {
+                format!("{} found", all.len())
+            }
+            .into();
+            let (chips, more) = chips(&names, 4);
             c.chips = chips;
             c.more = more;
+            c.can_open = !s.settings_choices.is_empty();
+            if left > 0 {
+                add_warn(
+                    c,
+                    format!("{} left out: off after the reset", plural(left, "setting")),
+                );
+            }
+            let names = all;
             let extra = s
                 .profile
                 .tweaks
@@ -757,7 +1034,16 @@ fn settings_card(c: &mut crate::CategoryCard, s: &Before) {
 fn part_ok(s: &Before, part: Part) -> bool {
     match part {
         Part::Apps => !matches!(s.apps_preview, Some(Err(_))),
-        Part::Saves => s.profile.saves.enabled && !matches!(s.saves_preview, Some(Err(_))),
+        Part::Saves => {
+            // Not when every game found was unticked.
+            let all_left_out = s.saves_info.as_ref().is_some_and(|i| {
+                !i.games.is_empty()
+                    && i.games
+                        .iter()
+                        .all(|(name, _)| is_in(&s.left_out.saves, name))
+            });
+            s.profile.saves.enabled && !matches!(s.saves_preview, Some(Err(_))) && !all_left_out
+        }
         Part::Folders => {
             let (_, _, count, counting) = chosen_folder_totals(s);
             count > 0 || counting
@@ -782,18 +1068,28 @@ fn render(ui: &AppWindow) {
                     _ => {}
                 }
             }
+            c.open = c.can_open && s.open[i];
             cards.push(c);
         }
         let any = chosen_parts(s).into_iter().any(|p| part_ok(s, p));
         (
             cards,
-            folder_rows(s),
+            [
+                folder_rows(s),
+                apps_rows(s),
+                saves_rows(s),
+                settings_rows(s),
+            ],
             s.backup.is_some() && any,
             s.scanning > 0,
         )
     });
+    let [folders, apps, saves, settings] = rows;
     state.set_categories(model(cards));
-    state.set_folders(model(rows));
+    state.set_folders(model(folders));
+    state.set_apps(model(apps));
+    state.set_saves(model(saves));
+    state.set_settings(model(settings));
     state.set_can_continue(can_continue);
     state.set_scanning(scanning);
     let total = with(|s| match &s.backup {
@@ -981,6 +1277,10 @@ mod tests {
             settings_step: Arc::new(Mutex::new(None)),
             settings_preview: None,
             settings_names: Vec::new(),
+            apps_choices: Vec::new(),
+            settings_choices: Vec::new(),
+            left_out: LeftOut::default(),
+            open: [false; 4],
             folders: Vec::new(),
             folder_info: HashMap::new(),
             folder_message: String::new(),

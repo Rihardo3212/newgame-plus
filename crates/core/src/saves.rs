@@ -478,6 +478,8 @@ pub struct SavesBackup {
     backup: BackupDir,
     exe: Option<PathBuf>,
     scan: Option<SavesScan>,
+    /// Game names the user unticked.
+    left_out: Vec<String>,
 }
 
 impl SavesBackup {
@@ -487,11 +489,36 @@ impl SavesBackup {
             backup,
             exe,
             scan: None,
+            left_out: Vec::new(),
         }
     }
 
     pub fn set_backup(&mut self, backup: BackupDir) {
         self.backup = backup;
+    }
+
+    /// Leaves these games out of the backup (keeps the scan).
+    pub fn set_left_out(&mut self, names: Vec<String>) {
+        self.left_out = names;
+    }
+
+    fn is_left_out(&self, name: &str) -> bool {
+        self.left_out.iter().any(|n| n.eq_ignore_ascii_case(name))
+    }
+
+    /// The scanned games that are still ticked. `None` = all of them (or
+    /// nothing was scanned), so Ludusavi backs up everything it finds.
+    fn chosen_games(&self) -> Option<Vec<String>> {
+        let scan = self.scan.as_ref()?;
+        if !scan.active().any(|g| self.is_left_out(&g.name)) {
+            return None;
+        }
+        Some(
+            scan.active()
+                .filter(|g| !self.is_left_out(&g.name))
+                .map(|g| g.name.clone())
+                .collect(),
+        )
     }
 
     /// Whether Ludusavi is already on this PC.
@@ -522,10 +549,19 @@ impl Step for SavesBackup {
             self.scan = Some(run_ludusavi(cmd, &AtomicBool::new(false))?);
         }
         let scan = self.scan.as_ref().expect("just set");
-        let mut items: Vec<PreviewItem> = scan
-            .active()
+        let (chosen, dropped): (Vec<&GameSave>, Vec<&GameSave>) =
+            scan.active().partition(|g| !self.is_left_out(&g.name));
+        let mut items: Vec<PreviewItem> = chosen
+            .iter()
             .map(|g| PreviewItem::new(ItemKind::Add, &g.name, g.describe()))
             .collect();
+        items.extend(dropped.iter().map(|g| {
+            PreviewItem::new(
+                ItemKind::Warning,
+                &g.name,
+                "left out; this save is lost in the reset unless the game keeps it online",
+            )
+        }));
         items.extend(
             scan.warnings
                 .iter()
@@ -538,14 +574,15 @@ impl Step for SavesBackup {
                 "Ludusavi didn't find saves for any installed game",
             ));
         }
-        Ok(Preview {
-            summary: format!(
-                "{} · {}",
-                plural(scan.count(), "game"),
-                format_bytes(scan.total_bytes())
-            ),
-            items,
-        })
+        let mut summary = format!(
+            "{} · {}",
+            plural(chosen.len(), "game"),
+            format_bytes(chosen.iter().map(|g| g.bytes).sum())
+        );
+        if !dropped.is_empty() {
+            summary.push_str(&format!(" · {} left out", dropped.len()));
+        }
+        Ok(Preview { summary, items })
     }
 
     fn run(&mut self, ctx: &StepContext) -> Result<StepReport> {
@@ -564,10 +601,29 @@ impl Step for SavesBackup {
 
         let saves = self.backup.saves_dir();
         crate::error::create_dir_all(&saves)?;
-        let expected = self.scan.as_ref().map(|s| s.total_bytes()).unwrap_or(0);
+        let chosen = self.chosen_games();
+        let expected = match (&self.scan, &chosen) {
+            (Some(scan), Some(names)) => scan
+                .active()
+                .filter(|g| names.contains(&g.name))
+                .map(|g| g.bytes)
+                .sum(),
+            (Some(scan), None) => scan.total_bytes(),
+            _ => 0,
+        };
+        if chosen.as_ref().is_some_and(|n| n.is_empty()) {
+            ctx.log("every game save was left out; nothing to back up");
+            ctx.progress(1.0, "Done");
+            return Ok(StepReport::new("No game saves chosen"));
+        }
         ctx.progress(0.1, "Backing up game saves…");
         ctx.log(format!("ludusavi backup → {}", saves.display()));
-        let cmd = ludusavi_command(&exe, Mode::Backup, &saves, false);
+        let mut cmd = ludusavi_command(&exe, Mode::Backup, &saves, false);
+        if let Some(names) = &chosen {
+            ctx.log(format!("left out by choice: {}", self.left_out.join(", ")));
+            // Positional game names: only these are backed up.
+            cmd.arg("--").args(names);
+        }
         let result = run_with_progress(cmd, ctx, Some(&saves), expected, "Backing up")?;
 
         let mut manifest = self.backup.manifest_or_new();
@@ -788,6 +844,30 @@ mod tests {
         assert_eq!(quest.describe(), "1.5 KB · 2 files");
         assert_eq!(scan.games[0].registry, 1);
         assert!(scan.failed().is_empty());
+    }
+
+    #[test]
+    fn saves_can_be_left_out() {
+        let mut step = SavesBackup {
+            backup: BackupDir::new("."),
+            exe: Some(PathBuf::from("ludusavi.exe")),
+            scan: Some(parse_api(BACKUP_PREVIEW).unwrap()),
+            left_out: Vec::new(),
+        };
+        assert_eq!(step.chosen_games(), None, "nothing left out: back up all");
+
+        step.set_left_out(vec!["EXAMPLE QUEST".into()]);
+        assert_eq!(step.chosen_games(), Some(vec!["another game".to_string()]));
+        let p = step.preview().unwrap();
+        assert!(p.summary.ends_with("1 left out"), "{}", p.summary);
+        assert!(
+            p.items
+                .iter()
+                .any(|i| i.kind == ItemKind::Warning && i.label == "Example Quest")
+        );
+
+        step.set_left_out(vec!["another game".into(), "Example Quest".into()]);
+        assert_eq!(step.chosen_games(), Some(Vec::new()));
     }
 
     #[test]

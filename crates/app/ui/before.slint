@@ -15,6 +15,9 @@ export global BeforeState {
     in-out property <string> location-error;
     in-out property <[CategoryCard]> categories;
     in-out property <[CheckRow]> folders;
+    in-out property <[CheckRow]> apps;
+    in-out property <[CheckRow]> saves;
+    in-out property <[CheckRow]> settings;
     in-out property <string> total;
     in-out property <bool> scanning;
     in-out property <bool> preparing;
@@ -25,6 +28,9 @@ export global BeforeState {
     callback toggle-category(int);
     callback add-folder();
     callback toggle-folder(int);
+    // card key ("apps", "saves", "settings"), row index
+    callback toggle-item(string, int);
+    callback set-open(string, bool);
     callback make-preview();
     callback run();
     callback finished();
@@ -32,10 +38,11 @@ export global BeforeState {
 
 component CategoryView inherits Card {
     in property <CategoryCard> card;
-    in property <[CheckRow]> folders;
+    in property <[CheckRow]> rows;
     callback toggled;
     callback add-folder;
-    callback toggle-folder(int);
+    callback toggle-row(int);
+    callback set-open(bool);
 
     VerticalLayout {
         padding: Theme.card-padding;
@@ -95,9 +102,20 @@ component CategoryView inherits Card {
             }
         }
 
-        if root.card.key == "folders" && root.card.available: VerticalLayout {
+        if root.card.key != "folders" && root.card.can-open && root.card.checked: HorizontalLayout {
+            alignment: start;
+            LinkButton {
+                text: root.card.open ? @tr("Hide the list") : @tr("Choose what to keep");
+                accessible-label: "choose " + root.card.key;
+                clicked => {
+                    root.set-open(!root.card.open);
+                }
+            }
+        }
+
+        if (root.card.key == "folders" && root.card.available) || (root.card.open && root.card.checked): VerticalLayout {
             spacing: 6px;
-            for row[i] in root.folders: HorizontalLayout {
+            for row[i] in root.rows: HorizontalLayout {
                 spacing: 12px;
                 Check {
                     horizontal-stretch: 1;
@@ -106,17 +124,22 @@ component CategoryView inherits Card {
                     enabled: row.enabled;
                     box-size: 16px;
                     toggled => {
-                        root.toggle-folder(i);
+                        root.toggle-row(i);
                     }
                 }
 
                 Text {
                     text: row.detail;
-                    color: Theme.text-muted;
+                    color: row.warn ? Theme.warning : Theme.text-muted;
+                    font-size: row.warn ? Theme.font-size-small : Theme.font-size-body;
+                    horizontal-alignment: right;
                     vertical-alignment: center;
+                    // Only the warnings wrap; sizes stay on one line.
+                    wrap: row.warn ? word-wrap : no-wrap;
+                    max-width: row.warn ? 200px : 1000px;
                 }
             }
-            HorizontalLayout {
+            if root.card.key == "folders": HorizontalLayout {
                 alignment: start;
                 LinkButton {
                     text: @tr("+ Add folder");
@@ -127,23 +150,19 @@ component CategoryView inherits Card {
             }
         }
 
-        if root.card.note != "" || root.card.warn != "": HorizontalLayout {
-            spacing: 4px;
-            alignment: start;
-            Text {
-                text: root.card.note;
-                color: Theme.text-muted;
-                font-size: Theme.font-size-small;
-                wrap: word-wrap;
-            }
+        if root.card.note != "": Text {
+            text: root.card.note;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-small;
+            wrap: word-wrap;
+        }
 
-            Text {
-                horizontal-stretch: 1;
-                text: root.card.warn;
-                color: Theme.warning;
-                font-size: Theme.font-size-small;
-                wrap: word-wrap;
-            }
+        // Warnings get their own line, so a long one isn't squeezed next to the note.
+        if root.card.warn != "": Text {
+            text: root.card.warn;
+            color: Theme.warning;
+            font-size: Theme.font-size-small;
+            wrap: word-wrap;
         }
     }
 }
@@ -212,15 +231,22 @@ export component BeforeScreen inherits VerticalLayout {
                 row: i / 2;
                 col: mod(i, 2);
                 card: card;
-                folders: BeforeState.folders;
+                rows: card.key == "folders" ? BeforeState.folders : card.key == "apps" ? BeforeState.apps : card.key == "saves" ? BeforeState.saves : BeforeState.settings;
                 toggled => {
                     BeforeState.toggle-category(i);
                 }
                 add-folder => {
                     BeforeState.add-folder();
                 }
-                toggle-folder(index) => {
-                    BeforeState.toggle-folder(index);
+                toggle-row(index) => {
+                    if card.key == "folders" {
+                        BeforeState.toggle-folder(index);
+                    } else {
+                        BeforeState.toggle-item(card.key, index);
+                    }
+                }
+                set-open(open) => {
+                    BeforeState.set-open(card.key, open);
                 }
             }
         }

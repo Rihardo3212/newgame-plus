@@ -424,6 +424,7 @@ fn render(ui: &AppWindow) {
                     detail: a.id.as_str().into(),
                     checked: *checked,
                     enabled: true,
+                    warn: false,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -438,6 +439,7 @@ fn render(ui: &AppWindow) {
                 detail: format!("{} · {}", format_bytes(f.bytes), plural(f.files, "file")).into(),
                 checked: *checked,
                 enabled: true,
+                warn: false,
             })
             .collect();
         (cards, apps, folders, s.keep_both)

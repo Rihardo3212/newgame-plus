@@ -36,6 +36,8 @@ export struct CheckRow {
     detail: string,
     checked: bool,
     enabled: bool,
+    // Show `detail` as a warning (an unticked item that will be lost).
+    warn: bool,
 }
 
 export struct DriveRow {
@@ -56,6 +58,9 @@ export struct CategoryCard {
     note: string,
     warn: string,
     error: string,
+    // The card has a list of items to tick ("Choose apps"), and it is open.
+    can-open: bool,
+    open: bool,
 }
 
 export struct BackupRow {

@@ -141,6 +141,7 @@ fn fill_demo(ui: &AppWindow) {
         detail: detail.into(),
         checked: true,
         enabled: true,
+        warn: false,
     };
     before.set_folders(m(vec![
         row("Documents", "4.1 GB · 3210 files"),

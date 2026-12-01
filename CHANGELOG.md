@@ -7,6 +7,16 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+### Added
+- **Before reset** lets you pick single apps, game saves and settings, not
+  just whole cards. Click **Choose what to keep** on a card and untick what
+  you don't want backed up. NewGame+ remembers your choice for the next
+  backup.
+- Unticking something shows a warning right there, so nothing is left out
+  by accident: an app won't be reinstalled, a game save is lost in the
+  reset (unless the game keeps it online), a setting stays off, a folder is
+  wiped. The card and the preview list what was left out.
+
 ## [0.12.1] - 2026-11-30
 
 Found in a full reset test in a virtual machine (backup, clean reinstall

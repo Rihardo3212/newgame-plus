@@ -31,6 +31,20 @@ pub struct Settings {
     pub last_backup: Option<String>,
     /// Folders added with "Add folder", backed up on top of the profile's.
     pub extra_folders: Vec<crate::profile::FolderSpec>,
+    /// What the user unticked in Before reset, so it stays unticked.
+    pub left_out: LeftOut,
+}
+
+/// Items left out of the backup on purpose.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeftOut {
+    /// winget IDs.
+    pub apps: Vec<String>,
+    /// Game names as Ludusavi shows them.
+    pub saves: Vec<String>,
+    /// Setting IDs from data/tweaks.toml.
+    pub settings: Vec<String>,
 }
 
 impl Default for Settings {
@@ -43,6 +57,7 @@ impl Default for Settings {
             profile_builtin: None,
             last_backup: None,
             extra_folders: Vec::new(),
+            left_out: LeftOut::default(),
         }
     }
 }

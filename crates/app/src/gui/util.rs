@@ -81,6 +81,8 @@ pub fn card(key: &str, title: &str, available: bool, checked: bool) -> CategoryC
         },
         warn: SharedString::new(),
         error: SharedString::new(),
+        can_open: false,
+        open: false,
     }
 }
 

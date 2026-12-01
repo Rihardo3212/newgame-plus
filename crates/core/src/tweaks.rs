@@ -616,6 +616,8 @@ pub fn detect_on(host: &Host, build: u32) -> Vec<&'static Tweak> {
 pub struct SettingsBackup {
     backup: BackupDir,
     found: Option<Vec<String>>,
+    /// Setting IDs the user unticked.
+    left_out: Vec<String>,
 }
 
 impl SettingsBackup {
@@ -623,11 +625,31 @@ impl SettingsBackup {
         SettingsBackup {
             backup,
             found: None,
+            left_out: Vec::new(),
         }
     }
 
     pub fn set_backup(&mut self, backup: BackupDir) {
         self.backup = backup;
+    }
+
+    /// Leaves these setting IDs out of the backup (keeps the scan).
+    pub fn set_left_out(&mut self, ids: Vec<String>) {
+        self.left_out = ids;
+    }
+
+    /// The settings found (after a preview), as (ID, name).
+    pub fn choices(&self) -> Vec<(String, String)> {
+        self.found
+            .iter()
+            .flatten()
+            .filter_map(|id| find(id))
+            .map(|t| (t.id.clone(), t.name.clone()))
+            .collect()
+    }
+
+    fn is_left_out(&self, id: &str) -> bool {
+        self.left_out.iter().any(|l| l.eq_ignore_ascii_case(id))
     }
 
     /// Names of the settings found (after a preview).
@@ -656,7 +678,9 @@ impl Step for SettingsBackup {
     }
 
     fn preview(&mut self) -> Result<Preview> {
-        let found = self.scan().to_vec();
+        let all = self.scan().to_vec();
+        let (found, dropped): (Vec<String>, Vec<String>) =
+            all.into_iter().partition(|id| !self.is_left_out(id));
         let mut items: Vec<PreviewItem> = found
             .iter()
             .filter_map(|id| find(id))
@@ -668,6 +692,13 @@ impl Step for SettingsBackup {
                 )
             })
             .collect();
+        items.extend(dropped.iter().filter_map(|id| find(id)).map(|t| {
+            PreviewItem::new(
+                ItemKind::Warning,
+                &t.name,
+                "left out; it won't be turned on again after the reset",
+            )
+        }));
         if items.is_empty() {
             items.push(PreviewItem::new(
                 ItemKind::Info,
@@ -675,14 +706,23 @@ impl Step for SettingsBackup {
                 "none of the settings NewGame+ knows are turned on here",
             ));
         }
-        Ok(Preview {
-            summary: format!("{} to carry over", plural(found.len(), "setting")),
-            items,
-        })
+        let mut summary = format!("{} to carry over", plural(found.len(), "setting"));
+        if !dropped.is_empty() {
+            summary.push_str(&format!(" · {} left out", dropped.len()));
+        }
+        Ok(Preview { summary, items })
     }
 
     fn run(&mut self, ctx: &StepContext) -> Result<StepReport> {
-        let found = self.scan().to_vec();
+        let found: Vec<String> = self
+            .scan()
+            .to_vec()
+            .into_iter()
+            .filter(|id| !self.is_left_out(id))
+            .collect();
+        if !self.left_out.is_empty() {
+            ctx.log(format!("left out by choice: {}", self.left_out.join(", ")));
+        }
         crate::error::create_dir_all(self.backup.settings_dir())?;
         crate::error::write_toml(
             self.backup.tweaks_wanted(),

@@ -397,6 +397,8 @@ pub fn read_saved(backup: &BackupDir) -> Result<SavedApps> {
 pub struct AppsBackup {
     backup: BackupDir,
     skip: Vec<String>,
+    /// IDs the user unticked (on top of the profile's skip list).
+    left_out: Vec<String>,
     listed: Option<Vec<ListedApp>>,
 }
 
@@ -405,6 +407,7 @@ impl AppsBackup {
         AppsBackup {
             backup,
             skip,
+            left_out: Vec::new(),
             listed: None,
         }
     }
@@ -412,6 +415,57 @@ impl AppsBackup {
     /// Changes where the app list is written (keeps the scan).
     pub fn set_backup(&mut self, backup: BackupDir) {
         self.backup = backup;
+    }
+
+    /// Leaves these winget IDs out of the backup (keeps the scan).
+    pub fn set_left_out(&mut self, ids: Vec<String>) {
+        self.left_out = ids;
+    }
+
+    /// Every app that would be saved before anything is left out, as
+    /// (winget ID, name), sorted by name. Empty until scanned.
+    pub fn choices(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .candidates()
+            .into_iter()
+            .map(|a| (a.id, a.name))
+            .collect();
+        out.sort_by_key(|(_, name)| name.to_lowercase());
+        out
+    }
+
+    fn skipped(&self) -> BTreeSet<String> {
+        self.skip
+            .iter()
+            .chain(&self.left_out)
+            .map(|s| s.to_lowercase())
+            .collect()
+    }
+
+    /// Installable and known apps, minus the profile's skip list only.
+    fn candidates(&self) -> Vec<SavedApp> {
+        let skip: BTreeSet<String> = self.skip.iter().map(|s| s.to_lowercase()).collect();
+        let listed = self.listed.as_deref().unwrap_or_default();
+        let mut out: Vec<SavedApp> = listed
+            .iter()
+            .filter(|a| {
+                !a.source.is_empty()
+                    && !skip.contains(&a.id.to_lowercase())
+                    && !is_system_package(&a.id)
+            })
+            .map(|a| SavedApp {
+                id: a.id.clone(),
+                name: a.name.clone(),
+                source: a.source.clone(),
+            })
+            .collect();
+        out.extend(
+            known_apps(listed)
+                .into_iter()
+                .filter(|a| !skip.contains(&a.id.to_lowercase())),
+        );
+        out.dedup_by(|a, b| a.id.eq_ignore_ascii_case(&b.id));
+        out
     }
 
     /// Scans installed apps (cached for the preview and the run).
@@ -424,7 +478,7 @@ impl AppsBackup {
     }
 
     fn installable(&self) -> Vec<&ListedApp> {
-        let skip: BTreeSet<String> = self.skip.iter().map(|s| s.to_lowercase()).collect();
+        let skip = self.skipped();
         self.listed
             .iter()
             .flatten()
@@ -436,9 +490,9 @@ impl AppsBackup {
             .collect()
     }
 
-    /// Known apps winget didn't match, minus the profile's skip list.
+    /// Known apps winget didn't match, minus the skip and left-out lists.
     fn known(&self) -> Vec<SavedApp> {
-        let skip: BTreeSet<String> = self.skip.iter().map(|s| s.to_lowercase()).collect();
+        let skip = self.skipped();
         known_apps(self.listed.as_deref().unwrap_or_default())
             .into_iter()
             .filter(|a| !skip.contains(&a.id.to_lowercase()))
@@ -468,14 +522,28 @@ impl Step for AppsBackup {
         items.extend(manual.iter().map(|a| {
             PreviewItem::new(ItemKind::Manual, &a.name, "install by hand after the reset")
         }));
-        Ok(Preview {
-            summary: format!(
-                "{} via winget · {} to install by hand",
-                plural(installable.len() + known.len(), "app"),
-                manual.len()
-            ),
-            items,
-        })
+        let left_out: BTreeSet<String> = self.left_out.iter().map(|s| s.to_lowercase()).collect();
+        let dropped: Vec<SavedApp> = self
+            .candidates()
+            .into_iter()
+            .filter(|a| left_out.contains(&a.id.to_lowercase()))
+            .collect();
+        items.extend(dropped.iter().map(|a| {
+            PreviewItem::new(
+                ItemKind::Warning,
+                &a.name,
+                "left out; it won't be reinstalled after the reset",
+            )
+        }));
+        let mut summary = format!(
+            "{} via winget · {} to install by hand",
+            plural(installable.len() + known.len(), "app"),
+            manual.len()
+        );
+        if !dropped.is_empty() {
+            summary.push_str(&format!(" · {} left out", dropped.len()));
+        }
+        Ok(Preview { summary, items })
     }
 
     fn run(&mut self, ctx: &StepContext) -> Result<StepReport> {
@@ -506,7 +574,10 @@ impl Step for AppsBackup {
 
         let exported = parse_export(&crate::error::read_to_string(&json_path)?)?;
         let listed = self.listed.as_deref().unwrap_or_default();
-        let skip: BTreeSet<String> = self.skip.iter().map(|s| s.to_lowercase()).collect();
+        let skip = self.skipped();
+        if !self.left_out.is_empty() {
+            ctx.log(format!("left out by choice: {}", self.left_out.join(", ")));
+        }
         let mut apps: Vec<SavedApp> = exported
             .into_iter()
             .filter(|(id, _)| !skip.contains(&id.to_lowercase()) && !is_system_package(id))
@@ -899,6 +970,45 @@ Some Tool       ARP\\Machine\\X64\\x  1.0
         );
         let ids: Vec<&str> = plan.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(ids, ["Git.Git", "Valve.Steam"]);
+    }
+
+    #[test]
+    fn apps_can_be_left_out() {
+        let app = |name: &str, id: &str| ListedApp {
+            name: name.into(),
+            id: id.into(),
+            version: "1".into(),
+            source: "winget".into(),
+        };
+        let mut step = AppsBackup::new(BackupDir::new("."), vec!["Skip.Me".into()]);
+        step.listed = Some(vec![
+            app("VLC", "VideoLAN.VLC"),
+            app("7-Zip", "7zip.7zip"),
+            app("Skipped", "Skip.Me"),
+        ]);
+        let ids: Vec<String> = step.choices().into_iter().map(|(id, _)| id).collect();
+        assert_eq!(
+            ids,
+            ["7zip.7zip", "VideoLAN.VLC"],
+            "profile skips stay hidden"
+        );
+
+        step.set_left_out(vec!["videolan.vlc".into()]);
+        let p = step.preview().unwrap();
+        let add: Vec<&str> = p
+            .items
+            .iter()
+            .filter(|i| i.kind == ItemKind::Add)
+            .map(|i| i.label.as_str())
+            .collect();
+        assert_eq!(add, ["7-Zip"]);
+        assert!(
+            p.items
+                .iter()
+                .any(|i| i.kind == ItemKind::Warning && i.label == "VLC")
+        );
+        assert!(p.summary.ends_with("1 left out"), "{}", p.summary);
+        assert_eq!(step.choices().len(), 2, "left-out apps can be ticked again");
     }
 
     #[test]
