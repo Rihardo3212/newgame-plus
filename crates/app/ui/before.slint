@@ -1,4 +1,4 @@
-import { ComboBox } from "std-widgets.slint";
+import { ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Icon, IconPaths } from "icons.slint";
 import { BusyLine, Card, CardTitle, Check, Chip, Footer, JobView, LinkButton, MutedText, Notice, PageHeader, PreviewList, PrimaryButton, SecondaryButton } from "components.slint";
@@ -31,9 +31,39 @@ export global BeforeState {
     // card key ("apps", "saves", "settings"), row index
     callback toggle-item(string, int);
     callback set-open(string, bool);
+    // Tick (true) or untick every item in a card's list.
+    callback set-all(string, bool);
     callback make-preview();
     callback run();
     callback finished();
+}
+
+// One tickable item: name on the left, size or warning on the right.
+component ItemRow inherits HorizontalLayout {
+    in property <CheckRow> item;
+    callback toggled;
+    spacing: 12px;
+    Check {
+        horizontal-stretch: 1;
+        text: root.item.label;
+        checked: root.item.checked;
+        enabled: root.item.enabled;
+        box-size: 16px;
+        toggled => {
+            root.toggled();
+        }
+    }
+
+    Text {
+        text: root.item.detail;
+        color: root.item.warn ? Theme.warning : Theme.text-muted;
+        font-size: Theme.font-size-small;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        // Only the warnings wrap; sizes stay on one line.
+        wrap: root.item.warn ? word-wrap : no-wrap;
+        max-width: root.item.warn ? 180px : 1000px;
+    }
 }
 
 component CategoryView inherits Card {
@@ -43,6 +73,7 @@ component CategoryView inherits Card {
     callback add-folder;
     callback toggle-row(int);
     callback set-open(bool);
+    callback set-all(bool);
 
     VerticalLayout {
         padding: Theme.card-padding;
@@ -85,7 +116,8 @@ component CategoryView inherits Card {
         }
 
         // Clipped, so long names never make the card wider than the window.
-        if root.card.chips.length > 0: Rectangle {
+        // Hidden while the full list is open (it would say the same twice).
+        if root.card.chips.length > 0 && !root.card.open: Rectangle {
             min-width: 0px;
             height: chip-row.preferred-height;
             clip: true;
@@ -103,7 +135,7 @@ component CategoryView inherits Card {
         }
 
         if root.card.key != "folders" && root.card.can-open && root.card.checked: HorizontalLayout {
-            alignment: start;
+            spacing: 4px;
             LinkButton {
                 text: root.card.open ? @tr("Hide the list") : @tr("Choose what to keep");
                 accessible-label: "choose " + root.card.key;
@@ -111,35 +143,58 @@ component CategoryView inherits Card {
                     root.set-open(!root.card.open);
                 }
             }
-        }
 
-        if (root.card.key == "folders" && root.card.available) || (root.card.open && root.card.checked): VerticalLayout {
-            spacing: 6px;
-            for row[i] in root.rows: HorizontalLayout {
-                spacing: 12px;
-                Check {
-                    horizontal-stretch: 1;
-                    text: row.label;
-                    checked: row.checked;
-                    enabled: row.enabled;
-                    box-size: 16px;
-                    toggled => {
-                        root.toggle-row(i);
-                    }
-                }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
 
-                Text {
-                    text: row.detail;
-                    color: row.warn ? Theme.warning : Theme.text-muted;
-                    font-size: row.warn ? Theme.font-size-small : Theme.font-size-body;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                    // Only the warnings wrap; sizes stay on one line.
-                    wrap: row.warn ? word-wrap : no-wrap;
-                    max-width: row.warn ? 200px : 1000px;
+            if root.card.open: LinkButton {
+                text: @tr("All");
+                accessible-label: root.card.key + " all";
+                clicked => {
+                    root.set-all(true);
                 }
             }
-            if root.card.key == "folders": HorizontalLayout {
+            if root.card.open: LinkButton {
+                text: @tr("None");
+                accessible-label: root.card.key + " none";
+                clicked => {
+                    root.set-all(false);
+                }
+            }
+        }
+
+        // Long lists (dozens of games) scroll inside a box of their own,
+        // so the other cards stay in view.
+        if root.card.key != "folders" && root.card.open && root.card.checked: Rectangle {
+            height: min(root.rows.length * 32px + 12px, 288px);
+            border-radius: Theme.radius-control;
+            background: Theme.surface-raised;
+            ScrollView {
+                VerticalLayout {
+                    padding: 6px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 4px;
+                    for row[i] in root.rows: ItemRow {
+                        item: row;
+                        toggled => {
+                            root.toggle-row(i);
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.card.key == "folders" && root.card.available: VerticalLayout {
+            spacing: 6px;
+            for row[i] in root.rows: ItemRow {
+                item: row;
+                toggled => {
+                    root.toggle-row(i);
+                }
+            }
+            HorizontalLayout {
                 alignment: start;
                 LinkButton {
                     text: @tr("+ Add folder");
@@ -247,6 +302,9 @@ export component BeforeScreen inherits VerticalLayout {
                 }
                 set-open(open) => {
                     BeforeState.set-open(card.key, open);
+                }
+                set-all(on) => {
+                    BeforeState.set-all(card.key, on);
                 }
             }
         }

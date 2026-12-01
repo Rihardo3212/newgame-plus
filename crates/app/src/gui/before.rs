@@ -211,6 +211,13 @@ pub fn init(ui: &AppWindow) {
     });
 
     let weak = ui.as_weak();
+    state.on_set_all(move |key, on| {
+        if let Some(ui) = weak.upgrade() {
+            set_all(&ui, key.as_str(), on);
+        }
+    });
+
+    let weak = ui.as_weak();
     state.on_set_open(move |key, open| {
         if let Some(ui) = weak.upgrade() {
             with(|s| {
@@ -348,16 +355,58 @@ fn toggle_item(ui: &AppWindow, key: &str, index: usize) {
         refresh_previews(s);
         Some(s.left_out.clone())
     });
-    if let Some(left_out) = left_out {
-        let mut settings = Settings::load();
-        if settings.left_out != left_out {
-            settings.left_out = left_out;
-            if let Err(e) = settings.save() {
-                tracing::warn!(%e, "could not remember what was left out");
-            }
+    remember_left_out(left_out);
+    render(ui);
+}
+
+/// "All" (`on`) ticks every item of a card's list, "None" unticks them all.
+/// Items left out earlier that weren't found this time stay as they were.
+fn set_all(ui: &AppWindow, key: &str, on: bool) {
+    let left_out = with(|s| {
+        let (list, ids): (&mut Vec<String>, Vec<String>) = match key {
+            "apps" => (
+                &mut s.left_out.apps,
+                s.apps_choices.iter().map(|(id, _)| id.clone()).collect(),
+            ),
+            "saves" => (
+                &mut s.left_out.saves,
+                s.saves_info
+                    .as_ref()?
+                    .games
+                    .iter()
+                    .map(|(name, _)| name.clone())
+                    .collect(),
+            ),
+            "settings" => (
+                &mut s.left_out.settings,
+                s.settings_choices
+                    .iter()
+                    .map(|(id, _)| id.clone())
+                    .collect(),
+            ),
+            _ => return None,
+        };
+        list.retain(|x| !is_in(&ids, x));
+        if !on {
+            list.extend(ids);
+        }
+        refresh_previews(s);
+        Some(s.left_out.clone())
+    });
+    remember_left_out(left_out);
+    render(ui);
+}
+
+/// Keeps the left-out lists in the settings file for the next backup.
+fn remember_left_out(left_out: Option<LeftOut>) {
+    let Some(left_out) = left_out else { return };
+    let mut settings = Settings::load();
+    if settings.left_out != left_out {
+        settings.left_out = left_out;
+        if let Err(e) = settings.save() {
+            tracing::warn!(%e, "could not remember what was left out");
         }
     }
-    render(ui);
 }
 
 /// Hands the left-out lists to the scanned steps and redoes their previews.
@@ -396,7 +445,7 @@ fn apps_rows(s: &Before) -> Vec<CheckRow> {
         .iter()
         .map(|(id, name)| {
             let out = is_in(&s.left_out.apps, id);
-            check_row(id, name, if out { "won't be reinstalled" } else { "" }, out)
+            check_row(id, name, if out { "left out" } else { "" }, out)
         })
         .collect()
 }
@@ -408,11 +457,7 @@ fn saves_rows(s: &Before) -> Vec<CheckRow> {
         .iter()
         .map(|(name, size)| {
             let out = is_in(&s.left_out.saves, name);
-            let detail = if out {
-                "this save is lost in the reset"
-            } else {
-                size.as_str()
-            };
+            let detail = if out { "left out" } else { size.as_str() };
             check_row(name, name, detail, out)
         })
         .collect()
@@ -423,12 +468,7 @@ fn settings_rows(s: &Before) -> Vec<CheckRow> {
         .iter()
         .map(|(id, name)| {
             let out = is_in(&s.left_out.settings, id);
-            check_row(
-                id,
-                name,
-                if out { "stays off after the reset" } else { "" },
-                out,
-            )
+            check_row(id, name, if out { "left out" } else { "" }, out)
         })
         .collect()
 }
@@ -449,7 +489,8 @@ fn add_warn(c: &mut crate::CategoryCard, text: String) {
     c.warn = if c.warn.is_empty() {
         text.into()
     } else {
-        format!("{} · {text}", c.warn).into()
+        // One warning per line reads easier than a long joined one.
+        format!("{}\n{text}", c.warn).into()
     };
 }
 
@@ -962,7 +1003,7 @@ fn folder_rows(s: &Before) -> Vec<CheckRow> {
             let exists = !matches!(info, Some(None));
             let left_out = exists && !f.checked;
             let detail = if left_out {
-                "not backed up; wiped in the reset".to_string()
+                "left out".to_string()
             } else {
                 detail
             };

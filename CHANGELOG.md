@@ -7,6 +7,16 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-01
+
+### Changed
+- **Before reset**: the apps, game saves and settings lists have **All**
+  and **None** buttons, and a long list (like 80 games) scrolls inside its
+  own box, so the other cards stay in view.
+- Less to read at once: an unticked row just says "left out"; the card
+  explains once what that means. The name chips hide while the full list is
+  open, and each warning on a card gets its own line.
+
 ## [0.13.1] - 2026-12-01
 
 ### Added
@@ -381,7 +391,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.0...v0.12.1
