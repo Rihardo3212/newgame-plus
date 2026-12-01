@@ -258,13 +258,7 @@ fn check(ui: &AppWindow, force: bool) {
             match result {
                 Ok(Some(release)) => {
                     tracing::info!(tag = release.tag_name, "update available");
-                    state.set_update_status(
-                        format!(
-                            "{} is available. Update from the banner on Home.",
-                            release.tag_name
-                        )
-                        .into(),
-                    );
+                    state.set_update_status(format!("{} is available.", release.tag_name).into());
                     show_available(&ui, release);
                 }
                 Ok(None) if force => {

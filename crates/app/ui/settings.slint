@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { BusyLine, Card, CardTitle, Check, LinkButton, MutedText, Notice, PageHeader, PrimaryButton, SecondaryButton } from "components.slint";
+import { AppState, JobState } from "state.slint";
 
 export struct ProfileRow {
     name: string,
@@ -97,14 +98,31 @@ export component SettingsScreen inherits VerticalLayout {
 
                     Row {
                         title: @tr("You have NewGame+ {}", root.version);
-                        text: SettingsState.update-status;
-                        VerticalLayout {
-                            alignment: center;
-                            SecondaryButton {
-                                text: @tr("Check now");
-                                enabled: !SettingsState.checking;
-                                clicked => {
-                                    SettingsState.check-now();
+                        // While downloading, show the same progress as the Home banner.
+                        text: AppState.update-status != "" ? AppState.update-status : SettingsState.update-status;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            VerticalLayout {
+                                alignment: center;
+                                SecondaryButton {
+                                    text: @tr("Check now");
+                                    enabled: !SettingsState.checking && !AppState.update-busy;
+                                    clicked => {
+                                        SettingsState.check-now();
+                                    }
+                                }
+                            }
+
+                            if AppState.update-available: VerticalLayout {
+                                alignment: center;
+                                PrimaryButton {
+                                    // The status line next to it names the version.
+                                    text: @tr("Update");
+                                    enabled: !AppState.update-busy && !JobState.running;
+                                    clicked => {
+                                        AppState.update-now();
+                                    }
                                 }
                             }
                         }

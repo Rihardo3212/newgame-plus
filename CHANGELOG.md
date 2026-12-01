@@ -7,6 +7,11 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+### Added
+- **Settings** has an **Update** button next to **Check now** when a newer
+  version is found, so you don't have to go back to Home to update. The
+  download progress shows there too.
+
 ## [0.13.0] - 2026-12-01
 
 ### Added

@@ -79,6 +79,10 @@ fn main() -> anyhow::Result<()> {
                 .set_stage(stage_of(Screen::BeforeReset));
             ui.global::<AfterState>()
                 .set_stage(stage_of(Screen::AfterReset));
+            // Show the Settings update button, but no banner on Home.
+            let app = ui.global::<AppState>();
+            app.set_update_available(screen == Screen::Settings);
+            app.set_update_version("v0.14.0".into());
             ui.set_current_screen(screen);
             index += 1;
         },
@@ -425,8 +429,7 @@ fn fill_demo(ui: &AppWindow) {
 
     let settings = ui.global::<SettingsState>();
     settings.set_prereleases(true);
-    settings
-        .set_update_status("A newer version is available. Update from the banner on Home.".into());
+    settings.set_update_status("v0.14.0 is available.".into());
     settings.set_notes_title("What's new".into());
     settings.set_notes("Added: the weekly PC Health check.".into());
     let pr = |name: &str, place: &str, active: bool| ProfileRow {
