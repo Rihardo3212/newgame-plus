@@ -19,7 +19,7 @@ walkdir.workspace = true
 globset.workspace = true
 semver.workspace = true
 ureq = "3"
-sha2 = "0.10"
+sha2 = "0.11"
 self-replace = "1"
 
 [target.'cfg(windows)'.dependencies]
