@@ -7,6 +7,8 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-01
+
 ### Added
 - **Before reset** lets you pick single apps, game saves and settings, not
   just whole cards. Click **Choose what to keep** on a card and untick what
@@ -372,7 +374,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/Rihardo3212/newgame-plus/compare/v0.11.1...v0.11.2

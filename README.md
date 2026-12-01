@@ -84,6 +84,7 @@ download is checked against its SHA-256 checksum before the exe is replaced.
 | 9 | Game launchers: Steam library folders and Epic installs come back | ✅ Done (v0.10.0) |
 | 10 | Driver apps via winget, scheduled health checks, community profiles, more tweaks | ✅ Done (v0.11.0) |
 | 11 | One admin prompt per job, small screens (1024×768), scrolling and layout fixes | ✅ Done (v0.12.0) |
+| 12 | Choose single apps, game saves and settings to leave out, with warnings | ✅ Done (v0.13.0) |
 
 The full design is in [PLAN.md](PLAN.md). Screen mockups are in [design/](design/).
 
