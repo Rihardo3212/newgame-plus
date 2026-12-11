@@ -7,6 +7,14 @@ Versions below 1.0 are pre-releases for testing.
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-11
+
+### Fixed
+- **Apps** said "winget is missing or too old" even with winget installed,
+  when the user PATH was saved without `%USERPROFILE%` being expanded (some
+  installers do this). NewGame+ now finds winget in
+  `%LOCALAPPDATA%\Microsoft\WindowsApps` when PATH can't.
+
 ## [0.13.2] - 2026-12-01
 
 ### Changed
@@ -391,7 +399,8 @@ Project skeleton (not released).
 - UI navigation tests using Slint's headless testing backend.
 - CI on Windows: format check, clippy, tests and release build.
 
-[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.3...HEAD
+[0.13.3]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/Rihardo3212/newgame-plus/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/Rihardo3212/newgame-plus/compare/v0.12.1...v0.13.0

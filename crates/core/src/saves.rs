@@ -82,7 +82,7 @@ fn winget_package_dirs(packages: &Path) -> impl Iterator<Item = PathBuf> {
 pub fn install_ludusavi(cancel: &AtomicBool, mut on_line: impl FnMut(&str)) -> Result<PathBuf> {
     crate::apps::winget_version()?;
     let info = ludusavi_info();
-    let mut cmd = process::command("winget");
+    let mut cmd = crate::apps::winget_command();
     cmd.args([
         "install",
         "--id",

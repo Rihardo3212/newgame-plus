@@ -205,7 +205,7 @@ impl Appx for WinAppx {
         if !valid_store_id(store_id) {
             return Err(Error::msg(format!("not a Store ID: {store_id}")));
         }
-        let mut cmd = process::command("winget");
+        let mut cmd = crate::apps::winget_command();
         cmd.args([
             "install",
             "--id",

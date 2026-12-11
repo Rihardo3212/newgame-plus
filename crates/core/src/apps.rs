@@ -152,8 +152,43 @@ pub fn winget_version() -> Result<String> {
     }
 }
 
+/// A [`Command`](std::process::Command) for winget that also works when PATH
+/// can't find it.
+///
+/// winget is an app execution alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
+/// If the user PATH is saved as a plain string instead of an expandable one
+/// (some installers do this), its `%USERPROFILE%\...\WindowsApps` entry is
+/// never expanded and Windows can't find winget, so use the alias directly.
+pub fn winget_command() -> std::process::Command {
+    process::command(&winget_program(
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("LOCALAPPDATA").as_deref(),
+        // symlink_metadata: an app execution alias is a reparse point that
+        // can't be opened as a normal file.
+        |p| std::fs::symlink_metadata(p).is_ok(),
+    ))
+}
+
+/// `winget` when a PATH folder has `winget.exe`, else the WindowsApps alias
+/// when it exists, else `winget` (which then reports "not installed").
+fn winget_program(
+    path_var: Option<&std::ffi::OsStr>,
+    local_app_data: Option<&std::ffi::OsStr>,
+    exists: impl Fn(&Path) -> bool,
+) -> String {
+    let on_path = path_var
+        .is_some_and(|p| std::env::split_paths(p).any(|dir| exists(&dir.join("winget.exe"))));
+    if !on_path && let Some(base) = local_app_data.filter(|b| !b.is_empty()) {
+        let alias = Path::new(base).join(r"Microsoft\WindowsApps\winget.exe");
+        if exists(&alias) {
+            return alias.to_string_lossy().into_owned();
+        }
+    }
+    "winget".into()
+}
+
 fn winget_version_once() -> Result<String> {
-    let mut cmd = process::command("winget");
+    let mut cmd = winget_command();
     cmd.arg("--version");
     match process::run(cmd) {
         Ok(out) if out.success() => Ok(out.stdout.trim().to_string()),
@@ -169,7 +204,7 @@ fn winget_version_once() -> Result<String> {
 
 /// Runs `winget list` and parses the table.
 pub fn winget_list() -> Result<Vec<ListedApp>> {
-    let mut cmd = process::command("winget");
+    let mut cmd = winget_command();
     cmd.args([
         "list",
         "--accept-source-agreements",
@@ -554,7 +589,7 @@ impl Step for AppsBackup {
 
         ctx.progress(0.3, "Exporting with winget…");
         let json_path = self.backup.winget_json();
-        let mut cmd = process::command("winget");
+        let mut cmd = winget_command();
         cmd.arg("export")
             .arg("-o")
             .arg(&json_path)
@@ -674,7 +709,7 @@ impl AppsRestore {
     }
 
     fn install_one(app: &SavedApp, ctx: &StepContext) -> Result<InstallOutcome> {
-        let mut cmd = process::command("winget");
+        let mut cmd = winget_command();
         cmd.args(["install", "--id", &app.id, "--exact"]);
         if !app.source.is_empty() {
             cmd.args(["--source", &app.source]);
@@ -808,6 +843,45 @@ impl Step for AppsRestore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn winget_program_uses_path_when_it_finds_winget() {
+        let program = winget_program(
+            Some(OsStr::new(
+                r"C:\Windows;C:\Users\u\AppData\Local\Microsoft\WindowsApps",
+            )),
+            Some(OsStr::new(r"C:\Users\u\AppData\Local")),
+            |p| p == Path::new(r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\winget.exe"),
+        );
+        assert_eq!(program, "winget");
+    }
+
+    #[test]
+    fn winget_program_falls_back_to_the_alias_when_path_is_not_expanded() {
+        let program = winget_program(
+            Some(OsStr::new(
+                r"C:\Windows;%USERPROFILE%\AppData\Local\Microsoft\WindowsApps",
+            )),
+            Some(OsStr::new(r"C:\Users\u\AppData\Local")),
+            |p| p == Path::new(r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\winget.exe"),
+        );
+        assert_eq!(
+            program,
+            r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\winget.exe"
+        );
+    }
+
+    #[test]
+    fn winget_program_is_plain_winget_when_nothing_is_found() {
+        let program = winget_program(
+            Some(OsStr::new(r"C:\Windows")),
+            Some(OsStr::new(r"C:\Users\u\AppData\Local")),
+            |_| false,
+        );
+        assert_eq!(program, "winget");
+        assert_eq!(winget_program(None, None, |_| false), "winget");
+    }
 
     #[test]
     fn system_packages_are_not_saved() {
